@@ -467,6 +467,33 @@ RESCH.draft.A1={scheduledDate:futureDate, publishTime:"09:00"};
     ok("拖到「上一週」但會跑到今天以前：不動", RESCH.draft["A1"].scheduledDate===RESCH.from);
     reschDiscard();
   }
+  // 「全部拿掉，從頭排」：原本排好的新片全部回到快選，每個星期幾都變回有空；舊片、二創不動；可還原
+  {
+    reschDiscard();
+    const d1=addDaysStr(RESCH.from,1), d2=addDaysStr(RESCH.from,2);
+    RESCH.draft["A1"]={scheduledDate:d1,publishTime:"05:00"};
+    RESCH.draft["A5"]={scheduledDate:d2,publishTime:"05:00"};
+    RESCH.draft["A7"]={scheduledDate:d1,publishTime:"06:00"};   // 舊片
+    RESCH.draft["A4"]={scheduledDate:d2,publishTime:"06:00"};   // 二創殼
+    ok("有新片排了日期時，畫面上有「全部拿掉，從頭排」", viewResch().includes("reschClearAllNew()"));
+    const keepConfirm=global.confirm; global.confirm=()=>false;
+    reschClearAllNew();
+    ok("確認視窗按取消：什麼都不動", RESCH.draft["A1"].scheduledDate===d1);
+    global.confirm=()=>true;
+    reschClearAllNew();
+    ok("按確定：新片 A1、A5 的日期都清掉", !RESCH.draft["A1"].scheduledDate && !RESCH.draft["A5"].scheduledDate);
+    ok("舊片 A7、二創 A4 不動", RESCH.draft["A7"].scheduledDate===d1 && RESCH.draft["A4"].scheduledDate===d2);
+    ok("清空後每個星期幾都是有空（0）", [1,2,3,4,5,6,7].every(n=>reschWeekdayProgress(n)===0));
+    ok("清空後畫面改成顯示「還原成清空之前」", viewResch().includes("reschRestoreCleared()") && !viewResch().includes("reschClearAllNew()"));
+    reschDiscard("new");
+    ok("捨棄草稿後，「還原成清空之前」跟著消失（不會還原到已經丟掉的草稿）", !RESCH.clearBackup && !viewResch().includes("reschRestoreCleared()"));
+    RESCH.draft["A1"]={scheduledDate:d1,publishTime:"05:00"}; RESCH.draft["A5"]={scheduledDate:d2,publishTime:"05:00"};
+    reschClearAllNew();
+    reschRestoreCleared();
+    ok("還原：A1、A5 回到原本的日期", RESCH.draft["A1"].scheduledDate===d1 && RESCH.draft["A5"].scheduledDate===d2);
+    global.confirm=keepConfirm;
+    reschDiscard();
+  }
   // 快選按鈕的字：老闆指定「1 2 3 4 5 六 日」，第 6、7 顆要寫國字、點下去還是對應週六、週日
   {
     const h=reschWdBtnsHTML("A1");
