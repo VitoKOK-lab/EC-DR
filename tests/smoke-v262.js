@@ -98,6 +98,13 @@ ok("捨棄草稿異動後，草稿變回跟正式排程一樣，diff 歸零", re
 
 // ---- reschFilteredPool ----
 ok("篩選後的池子不含未拍的 A6（跟 reschPool 一致）", !reschFilteredPool().some(v=>v.id==="A6"));
+
+// ---- 篩選面板預設收起來，不佔版面；按鈕可以展開/收起 ----
+ok("關鍵字/排程狀態篩選預設是收起來的", RESCH.filtersOpen===false);
+reschToggleFiltersOpen();
+ok("按一下會展開", RESCH.filtersOpen===true);
+reschToggleFiltersOpen();
+ok("再按一下會收回去", RESCH.filtersOpen===false);
 RESCH.tagFilter.add("家庭類");
 ok("關鍵字篩家庭類只留 A1", reschFilteredPool().map(v=>v.id).join(",")==="A1");
 RESCH.tagFilter.clear();
