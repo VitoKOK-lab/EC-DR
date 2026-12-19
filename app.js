@@ -12437,8 +12437,8 @@ function reschUndoQuickPick(){
 // 卡片太長的片名／要看文案：點卡片本身打開大圖＋完整片名＋文案，裡面一樣可以點 1~7
 function reschOpenPickDetail(id){
   const v=vid(id); if(!v) return;
-  const cv=hasCover(v) ? `<img src="${esc(coverUrl(v))}" alt="" style="width:100%;max-height:260px;object-fit:cover;border-radius:8px">`
-                       : `<div style="width:100%;height:180px;border-radius:8px;background:var(--line);display:flex;align-items:center;justify-content:center;font-size:14px" class="muted">沒做封面</div>`;
+  const cv=hasCover(v) ? `<img src="${esc(coverUrl(v))}" alt="" style="width:220px;max-width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:8px;display:block;margin:0 auto">`
+                       : `<div style="width:220px;max-width:100%;aspect-ratio:9/16;border-radius:8px;background:var(--line);display:flex;align-items:center;justify-content:center;font-size:14px;margin:0 auto" class="muted">沒做封面</div>`;
   document.getElementById("modalRoot").innerHTML=`<div class="modal" onclick="modalBackdrop(event)"><div class="box" onclick="event.stopPropagation()">
     ${cv}
     <h3 style="margin-top:10px">${esc(reschTitle(v))}</h3>
@@ -12736,11 +12736,11 @@ function viewResch(){
         return `<span class="pill" style="font-size:11px;background:var(--panel2);border:1px solid var(--line);${wk>0?'color:var(--red)':''}">${w}　${label}</span>`;
       }).join("")}
     </div>
-    <div id="resch_newpick_scroll" class="keepscroll row" style="gap:8px;flex-wrap:wrap;margin-top:10px;max-height:360px;overflow-y:auto;padding-right:4px">
+    <div id="resch_newpick_scroll" class="keepscroll row" style="gap:8px;flex-wrap:wrap;margin-top:10px;max-height:460px;overflow-y:auto;padding-right:4px">
       ${newPickCandidates.map(v=>{
-        const cv=hasCover(v) ? `<img src="${esc(coverUrl(v))}" alt="" loading="lazy" style="width:100%;height:72px;object-fit:cover;border-radius:6px 6px 0 0">`
-                             : `<div style="width:100%;height:72px;border-radius:6px 6px 0 0;background:var(--line);display:flex;align-items:center;justify-content:center;font-size:12px" class="muted">沒做封面</div>`;
-        return `<div style="width:120px;border:1px solid var(--line);border-radius:6px;overflow:hidden;flex:none">
+        const cv=hasCover(v) ? `<img src="${esc(coverUrl(v))}" alt="" loading="lazy" style="width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:6px 6px 0 0;display:block">`
+                             : `<div style="width:100%;aspect-ratio:9/16;border-radius:6px 6px 0 0;background:var(--line);display:flex;align-items:center;justify-content:center;font-size:12px" class="muted">沒做封面</div>`;
+        return `<div class="resch-quickcard" style="border:1px solid var(--line);border-radius:6px;overflow:hidden">
           <div style="cursor:pointer" onclick="reschOpenPickDetail('${esc(jsEsc(v.id))}')" title="點看大圖、完整片名、文案">
             ${cv}
             <div style="padding:5px 5px 0">
