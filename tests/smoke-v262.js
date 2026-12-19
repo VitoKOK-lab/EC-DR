@@ -186,6 +186,88 @@ ok("規則建議：有排出東西（提示訊息出現）", TOASTS.some(t=>t.in
   ok("規則建議：沒有任何一天超過每日上限", Object.values(perDay).every(n=>n<=RESCH.capacity));
 }
 
+// ---- 自動排程預設上片時間：第 1/2/3 支依序 05:00/06:00/07:00 ----
+reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
+RESCH.capacity=3;
+RESCH.selected=new Set(["A1","A4","A5"]);
+RESCH.weekdays=new Set([reschWd(T0)]);
+RESCH.from=T0; RESCH.to=T0;
+reschAssignToWeekdays();
+{
+  const times=["A1","A4","A5"].map(id=>RESCH.draft[id].publishTime).sort();
+  ok("同一天排進去的三支，上片時間依序是 05/06/07 點", times.join(",")==="05:00,06:00,07:00");
+}
+
+// ---- 排新片快選（不含二創）：reschNewPool / reschNewCandidates 排序 ----
+reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
+{
+  const ids=reschNewPool().map(v=>v.id).sort();
+  ok("排新片的池子不含二創殼 A4", !ids.includes("A4") && ids.includes("A1") && ids.includes("A5"));
+}
+RESCH.draft.A1.scheduledDate=null; // 讓 A1(已拍) 跟 A5(未拍) 都還沒排，才能看排序
+{
+  const order=reschNewCandidates().map(v=>v.id);
+  ok("補滿排序：已拍完的 A1 排在未拍的 A5 前面", order.indexOf("A1")<order.indexOf("A5"));
+}
+
+// ---- reschQuickPick：點 1~7 立刻排進最近的那個星期幾，滿了捲到下一週 ----
+reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
+RESCH.newCapacity=1;
+RESCH.from=T0; RESCH.to=addDaysStr(T0,20);
+reschQuickPick("A1", 1);   // 1 = 週一
+{
+  const d=RESCH.draft.A1.scheduledDate;
+  ok("點「1」排到的那天確實是週一", !!d && reschWd(d)===1);
+}
+// 再點 A5 的同一個星期幾，因為新片上限是 1，應該自動跳到下一週同一天
+reschQuickPick("A5", 1);
+{
+  const d1=RESCH.draft.A1.scheduledDate, d5=RESCH.draft.A5.scheduledDate;
+  ok("新片額滿（上限1）會自動跳到下週同一天，不是同一天", d1!==d5);
+  ok("跳到的還是週一", reschWd(d5)===1);
+  ok("剛好差 7 天（下一週）", addDaysStr(d1,7)===d5);
+}
+
+// ---- reschFillRemainingNew：已拍優先，從近到遠排空檔 ----
+reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
+RESCH.newCapacity=1;
+reschFillRemainingNew();
+{
+  const d1=RESCH.draft.A1.scheduledDate, d5=RESCH.draft.A5.scheduledDate;
+  ok("補滿：已拍完的 A1 跟未拍的 A5 都排到了", !!d1 && !!d5);
+  ok("補滿：已拍完的 A1 排得比未拍的 A5 近（或同一天不同上限時段）", d1<=d5);
+}
+
+// ---- reschDrop：空白天直接放進去，滿了要選對換或多排一支 ----
+reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
+RESCH.capacity=1;
+reschSetDate("A1", "2026-05-05");
+{
+  // 丟 A4 到同一天：capacity=1 已經滿了，不會直接放進去，應該跳出選擇視窗
+  const evt={ preventDefault(){}, dataTransfer:{ getData:()=>"A4" } };
+  reschDrop(evt, "2026-05-05");
+  ok("已滿的天丟下去不會直接改日期", RESCH.draft.A4.scheduledDate!=="2026-05-05");
+  ok("跳出了對換/多排一支的選擇視窗", modalHTML.includes("已經排了") && modalHTML.includes("多排一支"));
+  reschForcePlace("A4","2026-05-05");
+  ok("選「多排一支」後，A4 還是被放進那天（允許超過上限）", RESCH.draft.A4.scheduledDate==="2026-05-05");
+  closeModal();
+}
+reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
+RESCH.capacity=2;
+reschSetDate("A1","2026-06-06");
+{
+  const evt={ preventDefault(){}, dataTransfer:{ getData:()=>"A4" } };
+  reschDrop(evt, "2026-06-06"); // 那天只有 1 支，上限 2，應該直接放進去不用選
+  ok("還沒滿（1/2）就直接放進去，不用跳選擇視窗", RESCH.draft.A4.scheduledDate==="2026-06-06");
+}
+reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
+RESCH.capacity=1;
+RESCH.draft.A1={scheduledDate:"2026-07-07", publishTime:"08:00"};
+RESCH.draft.A4={scheduledDate:"2026-07-08", publishTime:"09:00"};
+reschSwapWith("A1","A4");
+ok("reschSwapWith：A1 變成 A4 原本的日期時間", RESCH.draft.A1.scheduledDate==="2026-07-08" && RESCH.draft.A1.publishTime==="09:00");
+ok("reschSwapWith：A4 變成 A1 原本的日期時間", RESCH.draft.A4.scheduledDate==="2026-07-07" && RESCH.draft.A4.publishTime==="08:00");
+
 // ---- reschDiff / reschApply：只列真的有改的，只寫兩個欄位 ----
 reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
 ok("捨棄掉自動預排之後，diff 是空的", reschDiff().length===0);

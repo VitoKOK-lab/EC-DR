@@ -12323,6 +12323,14 @@ function addDaysStr(ds, n){ const d=new Date(ds+"T00:00:00"); d.setDate(d.getDat
 function reschDateRange(from, to){ const out=[]; let d=from, guard=0;
   while(d<=to && guard<400){ out.push(d); d=addDaysStr(d,1); guard++; } return out; }
 function reschWd(ds){ return new Date(ds+"T00:00:00").getDay(); }   // 0=日...6=六，對應 weekdayZh 的索引
+// 自動排程時，被排的上片時間預設五點、六點、七點（同一天第 1/2/3 支依序套用）。
+// 使用者自己手動改過的時間不會被蓋掉——只有「新排進去、之前沒時間」才套這個預設。
+const RESCH_TIME_SLOTS=["05:00","06:00","07:00"];
+function reschTimeForSlot(ds){
+  if(!RESCH) return "";
+  const n=Object.values(RESCH.draft).filter(x=>x.scheduledDate===ds).length;
+  return RESCH_TIME_SLOTS[n % RESCH_TIME_SLOTS.length];
+}
 
 let RESCH=null;
 // 打開工具：拉一份草稿快照，並自動把「還沒排日期」的全部先排一輪預設建議
@@ -12337,6 +12345,7 @@ function reschOpen(){
   RESCH={ from:today, to:addDaysStr(today,27),
     tagFilter:new Set(), shotFilter:"all", dateFilter:"all",
     selected:new Set(), weekdays:new Set(), capacity: +((STATE.settings||{}).dailyTarget)||4,
+    newCapacity:1,   // 「排新片」快選區自己的每日上限，預設 1，跟整體的 capacity 分開算
     draft:JSON.parse(JSON.stringify(orig)), orig };
   reschPlaceCore(pool.filter(v=>!RESCH.draft[v.id].scheduledDate));
 }
@@ -12359,6 +12368,54 @@ function reschUnschedule(){
   toast(`已把 ${ids.length} 支清空日期，回到「未排日期」`);
   render();
 }
+// ------- 排新片快選（一張卡＋週一～週日 1~7 按鈕）-------
+// 只排「新片」（不含二創殼），每天上限是自己獨立的一個數字（newCapacity），
+// 跟整體工具的「每天上限」分開算，預設 1 支，老闆可以自己調整（例如改 2）。
+function reschSetNewCapacity(n){ if(!RESCH) return; RESCH.newCapacity=Math.max(1,+n||1); render(); }
+function reschNewPool(){ return reschPool().filter(v=>!isRemake(v)); }
+// 補滿排序：已經拍完的優先，沒拍的排後面（老闆的規則）
+function reschNewCandidates(){
+  if(!RESCH) return [];
+  return reschNewPool().filter(v=>!RESCH.draft[v.id].scheduledDate)
+    .sort((a,b)=>(vidShot(b)?1:0)-(vidShot(a)?1:0));
+}
+function reschNewCountOf(ds){
+  if(!RESCH) return 0;
+  return reschNewPool().filter(v=>RESCH.draft[v.id] && RESCH.draft[v.id].scheduledDate===ds).length;
+}
+// 點卡片上的 1~7（週一～週日）：立刻排進範圍內「這個星期幾」最近的一天；
+// 那天新片額滿了就自動捲到下一週同一天，一路找到有空額為止（先點的人先拿到比較近的日子）。
+function reschQuickPick(id, wdNum){
+  if(!RESCH || !RESCH.draft[id]) return;
+  const map=[1,2,3,4,5,6,0];   // 1=週一...7=週日
+  const wd=map[(+wdNum)-1]; if(wd===undefined) return;
+  let d=RESCH.from, guard=0;
+  while(reschWd(d)!==wd && guard<7){ d=addDaysStr(d,1); guard++; }
+  let landed=null; guard=0;
+  while(d<=RESCH.to && guard<60){
+    if(reschNewCountOf(d)<RESCH.newCapacity){ landed=d; break; }
+    d=addDaysStr(d,7); guard++;
+  }
+  if(landed==null){ toast("這個星期幾在範圍內都排滿了",true); return; }
+  RESCH.draft[id]={scheduledDate:landed, publishTime:RESCH.draft[id].publishTime||reschTimeForSlot(landed)};
+  render();
+}
+// 補滿：還沒被快選點過的新片，已拍完的優先，從範圍內最近的空檔往遠排
+function reschFillRemainingNew(){
+  if(!RESCH) return;
+  const candidates=reschNewCandidates();
+  if(!candidates.length){ toast("新片都已經排好日期了",true); return; }
+  const days=reschDateRange(RESCH.from, RESCH.to);
+  let placed=0;
+  for(const v of candidates){
+    const open=days.find(d=>reschNewCountOf(d)<RESCH.newCapacity);
+    if(!open) break;
+    RESCH.draft[v.id]={scheduledDate:open, publishTime:reschTimeForSlot(open)};
+    placed++;
+  }
+  toast(placed<candidates.length ? `補滿了 ${placed} 支，範圍已經滿了，剩下 ${candidates.length-placed} 支沒排到` : `已經補滿 ${placed} 支新片`, placed<candidates.length);
+  render();
+}
 // 篩選後「可以操作的池子」——依關鍵字（標籤）、拍攝狀態、排程狀態三個維度篩，
 // 老闆舉的例子「家庭類、已拍完、未上片」正好是這三個維度各挑一個值。
 function reschFilteredPool(){
@@ -12374,11 +12431,52 @@ function reschFilteredPool(){
   });
 }
 function reschSelectAllFiltered(){ if(!RESCH) return; reschFilteredPool().forEach(v=>RESCH.selected.add(v.id)); render(); }
-// 單支拖拉／點選改日期（看板上一格一格放）
+// 單支拖拉／點選改日期（看板上一格一格放）。清空日期（ds 空字串/null）不受上限限制。
 function reschSetDate(id, ds){ if(!RESCH || !RESCH.draft[id]) return;
-  RESCH.draft[id]={scheduledDate:ds||null, publishTime:RESCH.draft[id].publishTime||""}; render(); }
+  const t = ds ? (RESCH.draft[id].publishTime||reschTimeForSlot(ds)) : "";
+  RESCH.draft[id]={scheduledDate:ds||null, publishTime:t}; render(); }
 function reschDragStart(e,id){ e.dataTransfer.setData("text/plain", id); }
-function reschDrop(e, ds){ e.preventDefault(); const id=e.dataTransfer.getData("text/plain"); if(id) reschSetDate(id, ds); }
+// 拖拉放到看板的某一天：那天還沒滿就直接放進去；已經滿了（到上限）就跳出選擇——
+// 要跟其中一支「對換」日期，還是這天「多排一支」（允許超過上限，是老闆自己決定要硬塞）。
+function reschDrop(e, ds){
+  e.preventDefault();
+  const id=e.dataTransfer.getData("text/plain"); if(!id || !RESCH || !RESCH.draft[id]) return;
+  if(!ds){ reschSetDate(id, ds); return; }   // 拖回「未排日期」欄，一定放得進去
+  const already=RESCH.draft[id].scheduledDate===ds;
+  const count=Object.values(RESCH.draft).filter(x=>x.scheduledDate===ds).length - (already?1:0);
+  if(already || count<RESCH.capacity){ reschSetDate(id, ds); return; }
+  reschOpenDropConflict(id, ds);
+}
+// 已經到上限時的選擇視窗：對換 or 多排一支
+function reschOpenDropConflict(id, ds){
+  const occ=Object.keys(RESCH.draft).filter(k=>k!==id && RESCH.draft[k].scheduledDate===ds);
+  const rows=occ.map(oid=>{ const v=vid(oid);
+    return `<div class="row" style="justify-content:space-between;align-items:center;margin-top:6px;gap:8px">
+      <span style="font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(vidTitle(v))}</span>
+      <button class="btn sec sm" style="white-space:nowrap" onclick="reschSwapWith('${esc(jsEsc(id))}','${esc(jsEsc(oid))}')">跟這支對換</button>
+    </div>`; }).join("");
+  document.getElementById("modalRoot").innerHTML=`<div class="modal" onclick="modalBackdrop(event)"><div class="box" onclick="event.stopPropagation()">
+    <h3>${esc(ds)} 已經排了 ${occ.length} 支（上限 ${RESCH.capacity}）</h3>
+    <p class="muted" style="font-size:13px">要跟哪一支對換日期？還是這天多排一支（超過上限）？</p>
+    ${rows}
+    <div class="row" style="margin-top:14px;gap:8px">
+      <button class="btn sm" onclick="reschForcePlace('${esc(jsEsc(id))}','${esc(jsEsc(ds))}')">這天多排一支（超過上限）</button>
+      <button class="btn sec sm" onclick="closeModal()">取消</button>
+    </div>
+  </div></div>`;
+}
+function reschSwapWith(idA, idB){
+  if(!RESCH || !RESCH.draft[idA] || !RESCH.draft[idB]) return;
+  const a=RESCH.draft[idA], b=RESCH.draft[idB];
+  RESCH.draft[idA]={scheduledDate:b.scheduledDate, publishTime:b.publishTime};
+  RESCH.draft[idB]={scheduledDate:a.scheduledDate, publishTime:a.publishTime};
+  closeModal(); render();
+}
+function reschForcePlace(id, ds){
+  if(!RESCH || !RESCH.draft[id]) return;
+  RESCH.draft[id]={scheduledDate:ds, publishTime:RESCH.draft[id].publishTime||reschTimeForSlot(ds)};
+  closeModal(); render();
+}
 // 依星期重新分配：選取的影片，依序塞進日期範圍裡符合勾選星期、還沒額滿的那幾天。
 // 塞不下的（整個範圍＋星期都滿了）會停下來告知，不會硬塞超過額度。
 function reschAssignToWeekdays(){
@@ -12398,7 +12496,7 @@ function reschAssignToWeekdays(){
       tries++;
     }
     if(landed==null) break;
-    RESCH.draft[id]={scheduledDate:landed, publishTime:RESCH.draft[id].publishTime||""};
+    RESCH.draft[id]={scheduledDate:landed, publishTime:RESCH.draft[id].publishTime||reschTimeForSlot(landed)};
     placed++;
   }
   toast(placed<ids.length ? `排了 ${placed} 支，範圍＋星期已經滿了，剩下 ${ids.length-placed} 支沒排到` : `已分配 ${placed} 支到草稿裡`, placed<ids.length);
@@ -12427,7 +12525,7 @@ function reschRandomizeSelected(){
     const open=days.filter(d=>countOf(d)<RESCH.capacity);
     if(!open.length) break;
     const d=open[Math.floor(Math.random()*open.length)];
-    RESCH.draft[id]={scheduledDate:d, publishTime:""};
+    RESCH.draft[id]={scheduledDate:d, publishTime:reschTimeForSlot(d)};
     placed++;
   }
   toast(placed<ids.length ? `隨機排了 ${placed} 支，範圍已經滿了，剩下 ${ids.length-placed} 支沒排到` : `已隨機排好 ${placed} 支`, placed<ids.length);
@@ -12450,7 +12548,7 @@ function reschPlaceCore(candidates){
   for(const v of order){
     const open=days.filter(d=>countOf(d)<RESCH.capacity);
     if(!open.length) break;
-    RESCH.draft[v.id]={scheduledDate:open[0], publishTime:""};
+    RESCH.draft[v.id]={scheduledDate:open[0], publishTime:reschTimeForSlot(open[0])};
     placed++;
   }
   return {placed, total:order.length};
@@ -12523,6 +12621,7 @@ function viewResch(){
   const days=reschDateRange(RESCH.from, RESCH.to);
   const filtered=reschFilteredPool();
   const allTags=Array.from(new Set((STATE.videos||[]).flatMap(v=>videoTagsOf(v)))).sort();
+  const newPickCandidates=reschNewCandidates();
   const countOf=(d)=>Object.values(RESCH.draft).filter(x=>x.scheduledDate===d).length;
   const unsched=filtered.filter(v=>!(RESCH.draft[v.id]||{}).scheduledDate);
   const cols=days.map(d=>{
@@ -12567,6 +12666,30 @@ function viewResch(){
     <div class="muted" style="font-size:12px;margin-top:8px">符合篩選條件：${filtered.length} 支（其中 ${unsched.length} 支草稿裡還沒排日期）
       <button class="btn sec sm" style="margin-left:8px" onclick="reschSelectAllFiltered()">全選符合的</button>
       <button class="btn sec sm" onclick="reschClearSel()">清除選取（目前選了 ${RESCH.selected.size} 支）</button>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:10px">
+    <b style="font-size:14px">排新片快選（不含二創，點星期幾就排進去）</b>
+    <div class="row" style="gap:8px;align-items:center;margin-top:6px">
+      <label>新片每天上限　<input type="number" min="1" style="width:60px" value="${RESCH.newCapacity}" onchange="reschSetNewCapacity(this.value)"></label>
+      <button class="btn sec sm" onclick="reschFillRemainingNew()">把剩下還沒點的新片補滿（已拍完優先，近到遠）</button>
+    </div>
+    <div class="muted" style="font-size:11.5px;margin-top:4px">每張卡點 1~7＝週一~週日，立刻排進最近的那一天；額滿了自動跳下週同一天。</div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px">
+      ${newPickCandidates.map(v=>{
+        const cv=hasCover(v) ? `<img src="${esc(coverUrl(v))}" alt="" loading="lazy" style="width:100%;height:72px;object-fit:cover;border-radius:6px 6px 0 0">`
+                             : `<div style="width:100%;height:72px;border-radius:6px 6px 0 0;background:var(--line);display:flex;align-items:center;justify-content:center;font-size:20px" class="muted">🎬</div>`;
+        return `<div style="width:120px;border:1px solid var(--line);border-radius:6px;overflow:hidden;flex:none">
+          ${cv}
+          <div style="padding:5px">
+            <div style="font-size:11.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(vidTitle(v))}">${esc(vidTitle(v))}</div>
+            <div class="row" style="gap:2px;margin-top:4px;flex-wrap:wrap">
+              ${[1,2,3,4,5,6,7].map(n=>`<button class="btn sec sm" style="padding:1px 5px;font-size:10.5px;min-width:18px" onclick="reschQuickPick('${esc(jsEsc(v.id))}',${n})">${n}</button>`).join("")}
+            </div>
+          </div>
+        </div>`;
+      }).join("") || '<span class="muted" style="font-size:12px">目前沒有還沒排日期的新片</span>'}
     </div>
   </div>
 
