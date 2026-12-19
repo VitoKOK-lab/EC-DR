@@ -12488,9 +12488,12 @@ function reschDiffHTML(){
 function reschCardHTML(v){
   const id=v.id, sel=RESCH.selected.has(id);
   const t=vidType(v);
+  const cv=hasCover(v) ? `<img src="${esc(coverUrl(v))}" alt="" loading="lazy" style="width:34px;height:34px;object-fit:cover;border-radius:5px;flex:none">`
+                       : `<span style="width:34px;height:34px;border-radius:5px;background:var(--line);flex:none;display:flex;align-items:center;justify-content:center;font-size:14px" class="muted">🎬</span>`;
   return `<div class="resch-card${sel?' sel':''}" draggable="true" ondragstart="reschDragStart(event,'${esc(jsEsc(id))}')">
     <label style="display:flex;gap:6px;align-items:flex-start">
       <input type="checkbox" ${sel?'checked':''} onchange="reschToggleSel('${esc(jsEsc(id))}')" style="margin-top:3px">
+      ${cv}
       <span style="min-width:0">
         <span style="font-size:12px;font-weight:700;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(vidTitle(v))}</span>
         <span class="muted" style="font-size:10.5px">${esc(v.editor||v.claimedBy||v.assignedTo||"—")}${isRemake(v)?'　'+esc(rmkOrdLabel(v)):''}　${esc(t)}${vidShot(v)?'':'　未拍'}</span>
