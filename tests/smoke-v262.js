@@ -112,7 +112,7 @@ ok("再按一下會收回去", RESCH.filtersOpen===false);
 ok("操作指南預設是收起來的", RESCH.guideOpen===false);
 reschToggleGuide();
 ok("按一下會展開", RESCH.guideOpen===true);
-ok("展開時畫面上看得到步驟文字", viewResch().includes("排新片快選") && viewResch().includes("異動"));
+ok("展開時畫面上看得到步驟文字", viewResch().includes("① 排新片快選") && viewResch().includes("③ 套用"));
 reschToggleGuide();
 ok("再按一下會收回去", RESCH.guideOpen===false);
 ok("收起來時指南的說明文字不會印在畫面上（不要又變成滿版廢話）", !viewResch().includes("最快最常用的流程"));
@@ -415,7 +415,39 @@ RESCH.draft.A1={scheduledDate:futureDate, publishTime:"09:00"};
     ok("新片頁（scope=new）看得到 A1/A5/A7（新片＋舊片，不含二創殼 A4）", newIds.join(",")==="A1,A5,A7");
     ok("二創頁（scope=remake）只看得到二創殼 A4", rmkIds.join(",")==="A4");
   }
-  ok("viewResch()（新片頁）看得到新片 A1，看不到二創殼專屬的二創標籤", viewResch().includes("新片／舊片") && !viewResch().includes("只處理二創殼"));
+  ok("viewResch()（新片頁）看得到新片 A1，看不到二創殼專屬的二創標籤", viewResch().includes("resch_col_new_unsched") && !viewResch().includes("resch_col_remake_"));
+  ok("viewReschRemake()（二創頁）只有二創的看板欄，沒有新片快選", viewReschRemake().includes("resch_col_remake_unsched") && !viewReschRemake().includes("resch_col_new_") && !viewReschRemake().includes("resch-quickcard"));
+  // 「已完成」（剪完還沒上片）不能被當成已上片而在套用時跳過——真實資料 245 支裡有 221 支是這個階段
+  {
+    reschDiscard();
+    const a1=vid("A1"), keep=a1.stage;
+    a1.stage="已完成";
+    reschQuickPick("A1",1);
+    const d=reschDiff("new").find(x=>x.id==="A1");
+    ok("stage=已完成 的片排了日期，不算過期（套用時會送出）", !!d && reschIsExpired(d)===false);
+    a1.stage="已上片";
+    ok("stage=已上片 的片才算過期", reschIsExpired(d)===true);
+    a1.stage="已完成"; a1.published=true;
+    ok("已完成＋published===true（成品好了、還沒播）不算過期", reschIsExpired(d)===false);
+    delete a1.published; a1.stage=keep;
+    reschDiscard();
+  }
+  // 快選按鈕的字：老闆指定「1 2 3 4 5 六 日」，第 6、7 顆要寫國字、點下去還是對應週六、週日
+  {
+    const h=reschWdBtnsHTML("A1");
+    const labels=[...h.matchAll(/>([^<>]+)<\/button>/g)].map(m=>m[1]).join(" ");
+    ok("快選按鈕的字是 1 2 3 4 5 六 日", labels==="1 2 3 4 5 六 日");
+    ok("「六」那顆點下去是 reschQuickPick(…,6)、「日」是 7", /',6\)">六</.test(h) && /',7\)">日</.test(h));
+  }
+  // 沒有任何改動時，底部的「捨棄／套用」要是按不下去的（disabled），有改動才亮
+  {
+    reschDiscard();
+    const before=viewResch();
+    ok("沒改動時套用按鈕是 disabled", /disabled onclick="reschApply\('new'\)"/.test(before));
+    reschQuickPick("A1",1);
+    ok("有改動後套用按鈕可以按", !/disabled onclick="reschApply\('new'\)"/.test(viewResch()) && viewResch().includes("reschApply('new')"));
+    reschDiscard();
+  }
   ok("viewReschRemake()（二創頁）標題是「二創重排」，不含「排新片快選」", viewReschRemake().includes("二創重排") && !viewReschRemake().includes("排新片快選"));
   {
     // 分開套用：只改二創 A4，新片頁的異動清單應該看不到這筆（scope 隔開）
