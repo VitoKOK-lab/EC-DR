@@ -108,14 +108,25 @@ ok("按一下會展開", RESCH.filtersOpen===true);
 reschToggleFiltersOpen();
 ok("再按一下會收回去", RESCH.filtersOpen===false);
 
-// ---- 操作指南：預設收起來，按鈕可以展開/收起 ----
-ok("操作指南預設是收起來的", RESCH.guideOpen===false);
-reschToggleGuide();
-ok("按一下會展開", RESCH.guideOpen===true);
-ok("展開時畫面上看得到步驟文字", viewResch().includes("① 排新片快選") && viewResch().includes("③ 套用"));
-reschToggleGuide();
-ok("再按一下會收回去", RESCH.guideOpen===false);
-ok("收起來時指南的說明文字不會印在畫面上（不要又變成滿版廢話）", !viewResch().includes("最快最常用的流程"));
+// ---- 重排教學：影片重排裡面的一頁，只有看得到重排的人看得到 ----
+{
+  const fs=require("fs"), path=require("path");
+  const g=viewReschGuide();
+  ok("教學頁有「照順序做」跟「如果你想要…」兩段", g.includes("一、照順序做") && g.includes("二、如果你想要"));
+  ok("照順序做至少 5 步、如果你想要至少 8 條", RESCH_GUIDE_STEPS.length>=5 && RESCH_GUIDE_IFS.length>=8);
+  const imgs=[...g.matchAll(/src="(guide\/[^"]+)"/g)].map(m=>m[1]);
+  ok("教學頁有截圖", imgs.length>=4);
+  ok("教學頁引用的每張截圖檔案都真的存在", imgs.every(f=>fs.existsSync(path.join(__dirname,"..",f))));
+  ok("影片重排頁有按鈕可以進教學頁", viewResch().includes("reschShowGuide(true)"));
+  ok("教學不另外佔導覽分頁（分頁上限有人守）", !myTabs().some(t=>t[0]==="resch3"));
+  CUR_TAB="resch"; reschShowGuide(true);
+  ok("按「看圖文教學」後，影片重排這一頁顯示的是教學", viewResch().includes("一、照順序做") && !viewResch().includes("resch_newpick_scroll"));
+  reschShowGuide(false);
+  ok("按「開始排」後回到快選畫面", viewResch().includes("resch_newpick_scroll") && !viewResch().includes("一、照順序做"));
+  const keepUser=realUser; realUser=()=>"小明";
+  ok("沒權限的人直接叫 viewReschGuide() 也只會看到沒有權限", viewReschGuide().includes("沒有權限"));
+  realUser=keepUser;
+}
 
 // ---- 排新片快選：卡片式／條列式切換，預設卡片式（有封面）----
 ok("預設是卡片式", RESCH.newPickView==="card");
@@ -430,6 +441,30 @@ RESCH.draft.A1={scheduledDate:futureDate, publishTime:"09:00"};
     a1.stage="已完成"; a1.published=true;
     ok("已完成＋published===true（成品好了、還沒播）不算過期", reschIsExpired(d)===false);
     delete a1.published; a1.stage=keep;
+    reschDiscard();
+  }
+  // 看板一次看一週：右邊固定七欄（週一～週日），按上一週／下一週換，不用往右滑
+  {
+    reschDiscard(); RESCH.week=0;
+    const cols=(h)=>[...h.matchAll(/id="resch_col_new_(\d{4}-\d{2}-\d{2})"/g)].map(m=>m[1]);
+    const w0=cols(viewResch());
+    ok("看板一次只畫 7 天", w0.length===7);
+    ok("第一欄是週一、最後一欄是週日", reschWd(w0[0])===1 && reschWd(w0[6])===0);
+    ok("第 0 週包含今天", w0.includes(RESCH.from));
+    reschSetWeek(1);
+    const w1=cols(viewResch());
+    ok("按下一週後，七欄整個往後 7 天", w1[0]===addDaysStr(w0[0],7) && w1.length===7);
+    reschSetWeek(-5); ok("不能翻到第 0 週之前", RESCH.week===0);
+    reschSetWeek(999); ok("不能翻超過最後一週", RESCH.week===reschWeekCount()-1 && reschWeekMonday(RESCH.week)<=RESCH.to);
+    RESCH.week=0;
+    // 拖到「下一週」按鈕＝同星期幾往後 7 天
+    const d0=addDaysStr(RESCH.from,3);
+    RESCH.draft["A1"]={scheduledDate:d0, publishTime:"05:00"};
+    reschDropShift({preventDefault(){}, dataTransfer:{getData:()=>"A1"}}, 7);
+    ok("卡片拖到「下一週」會挪到 7 天後的同一個星期幾", RESCH.draft["A1"].scheduledDate===addDaysStr(d0,7));
+    RESCH.draft["A1"]={scheduledDate:RESCH.from, publishTime:"05:00"};
+    reschDropShift({preventDefault(){}, dataTransfer:{getData:()=>"A1"}}, -7);
+    ok("拖到「上一週」但會跑到今天以前：不動", RESCH.draft["A1"].scheduledDate===RESCH.from);
     reschDiscard();
   }
   // 快選按鈕的字：老闆指定「1 2 3 4 5 六 日」，第 6、7 顆要寫國字、點下去還是對應週六、週日
