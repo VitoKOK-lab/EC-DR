@@ -12405,6 +12405,29 @@ function reschUnschedule(){
 // 舊片不算進「排新片快選」，不然新舊混在一起沒辦法先排完新片再處理舊片。
 // 這些舊片還是在整體池子（reschPool）裡，留給「二創／批次操作設定」
 // 那邊的篩選器（勾舊片的標籤）＋「看板＋批次操作」處理。
+// 「全部拿掉，從頭排」（老闆：「我怎麼一開始就滿六週？我不是要拉掉，全部重排嗎？」）
+// 一打開時「滿幾週」是因為正式排程裡本來就排了新片。這顆按鈕把草稿裡所有新片的日期清掉、
+// 全部回到快選，從空的開始排。只動草稿、不問確認；舊片、二創不動；按錯可以「還原」。
+function reschNewScheduled(){ return RESCH ? reschNewPool().filter(v=>RESCH.draft[v.id] && RESCH.draft[v.id].scheduledDate) : []; }
+function reschClearAllNew(){
+  if(!RESCH) return;
+  const list=reschNewScheduled();
+  if(!list.length){ toast("新片目前都沒有排日期",true); return; }
+  // 不跳確認視窗：這只是草稿（老闆：「這個是草稿，有什麼好提醒的？要真的替換再提醒」），
+  // 確認留給真的寫進正式排程的「套用」；按錯有「還原成清空之前」。
+  RESCH.clearBackup={};
+  list.forEach(v=>{ RESCH.clearBackup[v.id]=Object.assign({}, RESCH.draft[v.id]); RESCH.draft[v.id]={scheduledDate:null, publishTime:""}; });
+  RESCH.undoStack=[];
+  toast(`已拿掉 ${list.length} 支新片的日期，可以從頭排了`);
+  render();
+}
+function reschRestoreCleared(){
+  if(!RESCH || !RESCH.clearBackup) return;
+  Object.keys(RESCH.clearBackup).forEach(id=>{ if(RESCH.draft[id]) RESCH.draft[id]=RESCH.clearBackup[id]; });
+  RESCH.clearBackup=null; RESCH.undoStack=[];
+  toast("已還原成清空之前的樣子");
+  render();
+}
 function reschIsOldRecycled(v){ return videoTagsOf(v).some(t=>String(t||"").includes("舊片")); }
 function reschSetNewCapacity(n){ if(!RESCH) return; RESCH.newCapacity=Math.min(3,Math.max(1,+n||1)); render(); }
 function reschNewPool(){ return reschPool().filter(v=>!isRemake(v) && !reschIsOldRecycled(v)); }
@@ -12632,6 +12655,7 @@ function reschDiff(scope){
 }
 function reschDiscard(scope){
   if(!RESCH) return;
+  if(scope!=="remake"){ RESCH.clearBackup=null; RESCH.undoStack=[]; }   // 草稿都丟了，「還原清空」「復原上一步」也跟著失效
   if(!scope){ RESCH.draft=JSON.parse(JSON.stringify(RESCH.orig)); render(); return; }
   reschDiff(scope).forEach(d=>{ RESCH.draft[d.id]=JSON.parse(JSON.stringify(RESCH.orig[d.id])); });
   render();
@@ -12666,6 +12690,7 @@ async function reschApply(scope){
     try{ logA(label, "videos/"+d.id); }catch(e){}
     if(r!==false) ok++; else fail++;
   }
+  if(scope!=="remake") RESCH.clearBackup=null;   // 套用之後就是新的正式排程，不能再「還原成清空之前」
   // 過期的那幾支維持原本的 orig（不當成已套用），其餘才推進新基準，
   // 下次異動清單還會繼續顯示那些過期的（提醒使用者要處理）。
   applicable.forEach(d=>{ if(RESCH.orig[d.id]) RESCH.orig[d.id]=JSON.parse(JSON.stringify(RESCH.draft[d.id])); });
@@ -12844,8 +12869,11 @@ function viewResch(){
         </div>
       </div>
     </div>
+    ${(()=>{ const n=reschNewScheduled().length;
+      if(RESCH.clearBackup) return `<div class="resch-clearbar"><span>已經把原本排好的新片全部拿掉，現在是從頭排。</span><button class="btn sec sm" onclick="reschRestoreCleared()">還原成清空之前</button></div>`;
+      return n ? `<div class="resch-clearbar"><span>正式排程裡已經有 <b>${n}</b> 支新片排了日期，所以下面會顯示「滿幾週」。</span><button class="btn sm" onclick="reschClearAllNew()">全部拿掉，從頭排</button></div>` : ""; })()}
     <div class="resch-pickbar">
-      <button class="btn sec sm" ${canUndo?'':'disabled'} onclick="reschUndoQuickPick()">↩ 復原上一步</button>
+      <button class="btn sec sm resch-undo${canUndo?' on':''}" ${canUndo?'':'disabled'} onclick="reschUndoQuickPick()">↩ 復原上一步${canUndo?`（可退 ${RESCH.undoStack.length} 步）`:''}</button>
       <div class="resch-prog" title="每個星期幾目前排滿到第幾週">
         ${["一","二","三","四","五","六","日"].map((w,i)=>{
           const wk=reschWeekdayProgress(i+1);
@@ -12890,8 +12918,9 @@ function viewReschRemake(){
 // 圖放在 guide/resch-*.jpg（實際畫面截的，剪輯師名字已遮掉，因為網站是公開的）。
 const RESCH_GUIDE_STEPS=[
   ["打開「影片重排」","上面一區是還沒排日期的新片，一張卡片一支。下面的看板是目前的排程。這一頁怎麼改都只是草稿。","resch-1-pick.jpg"],
+  ["要全部重排：先按「全部拿掉，從頭排」","原本正式排程裡排好的新片會佔住日子，所以一打開會看到「滿幾週」。按這顆，所有新片回到快選、每個星期幾變成有空。這只是草稿；按錯就按「還原成清空之前」。只想補排沒排的片，就跳過這一步。","resch-0-clear.jpg"],
   ["一支一支點星期幾","卡片下面的 1 2 3 4 5 六 日 就是週一到週日。點下去，這支會排進最近有空的那一天，卡片消失、跑到下面看板。那天滿了會自動排到下一週同一天。",null],
-  ["看上面那排小格子，挑比較空的日子","每格寫的是這個星期幾已經排滿幾週。按錯了就按「復原上一步」，最多可以退 5 步。","resch-2-undo.jpg"],
+  ["看上面那排小格子，挑比較空的日子","每格寫的是這個星期幾已經排滿幾週。排了一支之後「復原上一步」會亮起來，按錯就按它，最多可以退 5 步。","resch-2-undo.jpg"],
   ["片名太長、想看文案：點封面","會跳出大圖、完整片名和文案，裡面一樣可以直接點星期幾。","resch-3-detail.jpg"],
   ["到看板微調","左邊是待排的片，右邊是一週七天，按「下一週」看後面。勾幾支影片，上面那一列會亮起來並顯示已選幾支，再按要做的動作。電腦也可以直接把卡片拖到別的日期。","resch-4-board.jpg"],
   ["確定了就按底部的「套用到正式排程」","底部那一條會寫改了幾支。按套用才會真的寫進排程；日期已經過去、或已經上片的會自動跳過。不要了就按「捨棄草稿」。","resch-6-apply.jpg"],
@@ -12909,6 +12938,7 @@ const RESCH_GUIDE_IFS=[
   ["懶得挑，隨便排","勾起來 → 「隨機排」。"],
   ["把排好的退回去重排","勾起來 → 「拿掉排程」，會回到「未排日期」那一欄，新片也會回到上面的快選。"],
   ["只看某個關鍵字／只看還沒排的","看板右上角「篩選」。"],
+  ["原本排好的全部不要，從頭排","快選上方按「全部拿掉，從頭排」，所有新片回到快選、每個星期幾都變成有空。按錯可以按「還原成清空之前」。"],
   ["全部不要了，重來","底部「捨棄草稿」；或看板右上角「重新載入」重抓正式排程。"],
 ];
 function viewReschGuide(){
