@@ -83,7 +83,7 @@ reset(); realUser=()=>"Regina"; VIEW_AS=null;
 // （老闆要的「先排一個預設的，然後再讓自己調整」——不用先手動勾幾百支）
 reset(); realUser=()=>"Regina"; viewResch();
 ok("reschOpen 後 RESCH 有草稿快照", !!RESCH && !!RESCH.draft.A1);
-ok("預設範圍是今天起 28 天", RESCH.to === addDaysStr(T0,27));
+ok("預設範圍是今天起 90 天（範圍本身不用使用者先選才能用）", RESCH.to === addDaysStr(T0,89));
 {
   const unsched=["A1","A4","A5"]; // 這三支在 reset() 裡本來就沒有 scheduledDate
   ok("開工具就自動把本來沒排日期的都排進去了", unsched.every(id=>!!RESCH.draft[id].scheduledDate));
@@ -219,6 +219,14 @@ reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
 RESCH.draft.A1.scheduledDate=null;
 RESCH.draft.A5.scheduledDate=null;
 ok("reschNewCandidates 列出還沒排日期的新片", reschNewCandidates().map(v=>v.id).sort().join(",")==="A1,A5");
+
+// ---- 新片每天上限限制在 1~3（老闆：最多調到 3）----
+reschSetNewCapacity(2);
+ok("新片上限可以調到 2", RESCH.newCapacity===2);
+reschSetNewCapacity(5);
+ok("新片上限最高只到 3，不能再調高", RESCH.newCapacity===3);
+reschSetNewCapacity(0);
+ok("新片上限最低是 1，不能調到 0 以下", RESCH.newCapacity===1);
 
 // ---- reschQuickPick：點 1~7 立刻排進最近的那個星期幾，滿了捲到下一週 ----
 reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();

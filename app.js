@@ -12356,7 +12356,7 @@ function reschOpen(){
   if(RESCH) return;
   const pool=reschPool();
   const orig={}; pool.forEach(v=>{ orig[v.id]={scheduledDate:v.scheduledDate||null, publishTime:v.publishTime||""}; });
-  RESCH={ from:today, to:addDaysStr(today,27),
+  RESCH={ from:today, to:addDaysStr(today,89),   // 預設 90 天，範圍本身不用使用者先選才能用
     tagFilter:new Set(), dateFilter:"all", filtersOpen:false,   // 關鍵字/排程狀態篩選預設收起來，不佔版面
     selected:new Set(), weekdays:new Set(), capacity: +((STATE.settings||{}).dailyTarget)||4,
     newCapacity:1,   // 「排新片」快選區自己的每日上限，預設 1，跟整體的 capacity 分開算
@@ -12385,7 +12385,7 @@ function reschUnschedule(){
 // ------- 排新片快選（一張卡＋週一～週日 1~7 按鈕）-------
 // 只排「新片」（不含二創殼），每天上限是自己獨立的一個數字（newCapacity），
 // 跟整體工具的「每天上限」分開算，預設 1 支，老闆可以自己調整（例如改 2）。
-function reschSetNewCapacity(n){ if(!RESCH) return; RESCH.newCapacity=Math.max(1,+n||1); render(); }
+function reschSetNewCapacity(n){ if(!RESCH) return; RESCH.newCapacity=Math.min(3,Math.max(1,+n||1)); render(); }
 function reschNewPool(){ return reschPool().filter(v=>!isRemake(v)); }
 function reschNewCandidates(){
   if(!RESCH) return [];
@@ -12703,20 +12703,24 @@ function viewResch(){
     </div>`;
   }).join("");
   return `<h2>影片重排小工具<span class="muted" style="font-size:13px;font-weight:400">（草稿模式，按「套用」才會寫進正式排程）</span></h2>
-  <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:-6px;margin-bottom:10px">
+  <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center;margin-top:-6px;margin-bottom:10px">
     <span class="pill" style="font-size:10.5px;background:var(--trafficbg)">流量型</span>
     <span class="pill" style="font-size:10.5px;background:var(--salesbg)">代理招商</span>
     <span class="pill" style="font-size:10.5px;background:var(--pamperbg)">寵粉</span>
     <span class="pill" style="font-size:10.5px;border-left:3px solid var(--red)">急件</span>
+    <span class="muted" style="font-size:11px">↑ 底色＝類型，紅色左框＝急件，可以同時出現</span>
   </div>
   <div class="card">
     <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center">
-      <label>範圍　<input type="date" value="${RESCH.from}" onchange="reschSetRange(this.value,null)"> ～ <input type="date" value="${RESCH.to}" onchange="reschSetRange(null,this.value)"></label>
       <label>每天上限　<input type="number" min="1" style="width:70px" value="${RESCH.capacity}" onchange="reschSetCapacity(this.value)"></label>
       <button class="btn sec sm" onclick="reschReload()">重新載入</button>
-      <button class="btn sec sm" onclick="reschToggleFiltersOpen()">${RESCH.filtersOpen?'收起篩選 ▲':'篩選（關鍵字／排程狀態） ▼'}</button>
+      <button class="btn sec sm" onclick="reschToggleFiltersOpen()">${RESCH.filtersOpen?'收起篩選 ▲':'篩選（範圍／關鍵字／排程狀態） ▼'}</button>
     </div>
     ${RESCH.filtersOpen?`<div class="row" style="gap:16px;flex-wrap:wrap;margin-top:10px">
+      <div>
+        <div class="muted" style="font-size:12px;margin-bottom:4px">範圍（預設抓 90 天，一般不用改）</div>
+        <label><input type="date" value="${RESCH.from}" onchange="reschSetRange(this.value,null)"> ～ <input type="date" value="${RESCH.to}" onchange="reschSetRange(null,this.value)"></label>
+      </div>
       <div>
         <div class="muted" style="font-size:12px;margin-bottom:4px">關鍵字／標籤</div>
         <div class="row" style="gap:4px;flex-wrap:wrap;max-width:360px">${allTags.map(t=>
@@ -12740,7 +12744,7 @@ function viewResch(){
   <div class="card" style="margin-top:10px">
     <b style="font-size:14px">排新片快選</b>
     <div class="row" style="gap:8px;align-items:center;margin-top:6px">
-      <label>新片每天上限　<input type="number" min="1" style="width:60px" value="${RESCH.newCapacity}" onchange="reschSetNewCapacity(this.value)"></label>
+      <label>新片每天上限（1~3）　<input type="number" min="1" max="3" style="width:60px" value="${RESCH.newCapacity}" onchange="reschSetNewCapacity(this.value)"></label>
       <button class="btn sec sm" onclick="reschFillRemainingNew()">補滿剩下的</button>
       <button class="btn sec sm" onclick="reschUndoQuickPick()">↩ 復原上一步</button>
     </div>
