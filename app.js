@@ -12720,9 +12720,9 @@ function viewResch(){
     </div>`;
   }).join("");
   const guideSteps=[
-    ["① 排新片快選","最快最常用的流程。點卡片上的 1~7（週一~週日），立刻排進最近的那一天；排過的卡片會消失，跑到下面看板。按太快可以「復原上一步」。"],
+    ["① 排新片快選（一個一個排）","最快最常用的流程。點卡片上的 1~7（週一~週日），立刻排進最近的那一天；排過的卡片會消失，跑到下面看板。按太快可以「復原上一步」。"],
     ["② 二創／批次操作設定","這裡是給「二創殼」跟「舊片」（標籤有「舊片」字樣的）用的。要篩特定關鍵字、看已排程/未上片，先按「篩選」展開再勾選。"],
-    ["③ 看板＋批次操作","先在看板上勾幾支影片（勾選框），再按上面的按鈕批次處理：分配到星期、拿掉排程、交換時間、隨機排。也可以直接拖拉卡片到別的日期。"],
+    ["③ 看板＋批次多選排","先在看板上勾幾支影片（勾選框），再按上面的按鈕批次處理：分配到星期、拿掉排程、交換時間、隨機排。也可以直接拖拉卡片到別的日期。"],
     ["④ 異動清單","所有改動都是草稿，這裡列出跟正式排程不一樣的地方。看過沒問題再按「套用到正式排程」，不滿意就「捨棄草稿異動」整個重來。"],
   ];
   return `<h2>影片重排小工具<span class="muted" style="font-size:13px;font-weight:400">（草稿模式，按「套用」才會寫進正式排程）</span></h2>
@@ -12739,7 +12739,7 @@ function viewResch(){
   </div>`:""}
   <div class="card">
     <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-      <b style="font-size:14px">排新片快選</b>
+      <b style="font-size:14px">排新片快選（一個一個排）</b>
       <div class="row" style="gap:4px">
         <button class="btn ${RESCH.newPickView==='card'?'':'sec'} sm" onclick="reschSetNewPickView('card')">卡片式（有封面）</button>
         <button class="btn ${RESCH.newPickView==='list'?'':'sec'} sm" onclick="reschSetNewPickView('list')">條列式（不看封面）</button>
@@ -12817,7 +12817,7 @@ function viewResch(){
   </div>
 
   <div class="card" style="margin-top:10px">
-    <b style="font-size:14px">看板＋批次操作（在下面看板勾選影片，再用這裡的按鈕批次處理）</b>
+    <b style="font-size:14px">看板＋批次多選排（在下面看板勾選影片，再用這裡的按鈕批次處理）</b>
     <div style="margin-top:8px">
       <div class="row" style="gap:4px;align-items:center;flex-wrap:wrap">
         ${["日","一","二","三","四","五","六"].map((w,i)=>`<button class="btn ${RESCH.weekdays.has(i)?'':'sec'} sm" style="padding:3px 10px" onclick="reschToggleWd(${i})">週${w}</button>`).join("")}
