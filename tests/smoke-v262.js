@@ -105,6 +105,25 @@ reschToggleFiltersOpen();
 ok("按一下會展開", RESCH.filtersOpen===true);
 reschToggleFiltersOpen();
 ok("再按一下會收回去", RESCH.filtersOpen===false);
+
+// ---- reschStatusClasses：底色依類型、急件加紅框（快速看出狀態）----
+{
+  const biz=vid("A1"); biz.tags=["代理招商"]; biz.urgent=false;
+  ok("代理招商的類型底色是 resch-t-biz", reschStatusClasses(biz).includes("resch-t-biz"));
+  ok("不是急件就不會加 resch-urgent", !reschStatusClasses(biz).includes("resch-urgent"));
+
+  const sell=vid("A4"); sell.tags=["寵粉"];
+  ok("寵粉的類型底色是 resch-t-sell", reschStatusClasses(sell).includes("resch-t-sell"));
+
+  const traffic=vid("A5"); traffic.tags=[]; traffic.urgent=true;
+  ok("沒有標籤的預設是流量型 resch-t-traffic", reschStatusClasses(traffic).includes("resch-t-traffic"));
+  ok("急件會加 resch-urgent（可以跟類型底色同時出現）", reschStatusClasses(traffic).includes("resch-urgent"));
+}
+{
+  const html=reschCardHTML(vid("A1"));
+  ok("看板卡片的 class 裡真的有套用狀態色", /class="resch-card[^"]*resch-t-/.test(html));
+}
+reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();   // 上面改了 A1/A4/A5 的標籤，重置回乾淨狀態
 RESCH.tagFilter.add("家庭類");
 ok("關鍵字篩家庭類只留 A1", reschFilteredPool().map(v=>v.id).join(",")==="A1");
 RESCH.tagFilter.clear();

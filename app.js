@@ -12317,6 +12317,15 @@ function canResch(){ return !VIEW_AS && (isOwner() || ["Regina","Vito"].includes
 // 老闆：排的時候只看片名，數字沒意義反而分心）——只有寫進操作紀錄（logA）
 // 那種內部留底的地方才留編號方便查，畫面上一律用這支。
 function reschTitle(v){ return vidName(v); }
+// 老闆：「加一些彩色，底色或框，讓我可以快速看出狀態」——底色用全站既有的
+// 流量型／代理招商／寵粉配色（跟其他頁面一致，不是另外發明一套），
+// 急件再疊加一條跟待辦清單同一套的紅色左框，兩個可以同時出現。
+function reschStatusClasses(v){
+  const t=vidType(v);
+  let cls = t==="代理招商" ? " resch-t-biz" : t==="寵粉" ? " resch-t-sell" : " resch-t-traffic";
+  if(isUrgent(v)) cls+=" resch-urgent";
+  return cls;
+}
 // 工具管的範圍：台灣源片（中文、一創）＋二創殼、還沒真的上片
 // （已經上片的就不用再「重排」了，那是已經發生過的事），而且一定要「已經拍完」——
 // 老闆：「未拍的不要進來」，毛片都還沒有，排日期沒有意義，也容易跟真正能上片的片搞混。
@@ -12666,7 +12675,7 @@ function reschCardHTML(v){
   const t=vidType(v);
   const cv=hasCover(v) ? `<img src="${esc(coverUrl(v))}" alt="" loading="lazy" style="width:34px;height:34px;object-fit:cover;border-radius:5px;flex:none">`
                        : `<span style="width:34px;height:34px;border-radius:5px;background:var(--line);flex:none;display:flex;align-items:center;justify-content:center;text-align:center;font-size:7.5px;line-height:1.1" class="muted">沒做封面</span>`;
-  return `<div class="resch-card${sel?' sel':''}" draggable="true" ondragstart="reschDragStart(event,'${esc(jsEsc(id))}')">
+  return `<div class="resch-card${sel?' sel':''}${reschStatusClasses(v)}" draggable="true" ondragstart="reschDragStart(event,'${esc(jsEsc(id))}')">
     <label style="display:flex;gap:6px;align-items:flex-start">
       <input type="checkbox" ${sel?'checked':''} onchange="reschToggleSel('${esc(jsEsc(id))}')" style="margin-top:3px">
       ${cv}
@@ -12694,6 +12703,12 @@ function viewResch(){
     </div>`;
   }).join("");
   return `<h2>影片重排小工具<span class="muted" style="font-size:13px;font-weight:400">（草稿模式，按「套用」才會寫進正式排程）</span></h2>
+  <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:-6px;margin-bottom:10px">
+    <span class="pill" style="font-size:10.5px;background:var(--trafficbg)">流量型</span>
+    <span class="pill" style="font-size:10.5px;background:var(--salesbg)">代理招商</span>
+    <span class="pill" style="font-size:10.5px;background:var(--pamperbg)">寵粉</span>
+    <span class="pill" style="font-size:10.5px;border-left:3px solid var(--red)">急件</span>
+  </div>
   <div class="card">
     <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center">
       <label>範圍　<input type="date" value="${RESCH.from}" onchange="reschSetRange(this.value,null)"> ～ <input type="date" value="${RESCH.to}" onchange="reschSetRange(null,this.value)"></label>
@@ -12740,7 +12755,7 @@ function viewResch(){
       ${newPickCandidates.map(v=>{
         const cv=hasCover(v) ? `<img src="${esc(coverUrl(v))}" alt="" loading="lazy" style="width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:6px 6px 0 0;display:block">`
                              : `<div style="width:100%;aspect-ratio:9/16;border-radius:6px 6px 0 0;background:var(--line);display:flex;align-items:center;justify-content:center;font-size:12px" class="muted">沒做封面</div>`;
-        return `<div class="resch-quickcard" style="border:1px solid var(--line);border-radius:6px;overflow:hidden">
+        return `<div class="resch-quickcard${reschStatusClasses(v)}" style="border:1px solid var(--line);border-radius:6px;overflow:hidden">
           <div style="cursor:pointer" onclick="reschOpenPickDetail('${esc(jsEsc(v.id))}')" title="點看大圖、完整片名、文案">
             ${cv}
             <div style="padding:5px 5px 0">
