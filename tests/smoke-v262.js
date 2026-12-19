@@ -42,6 +42,7 @@ function reset(){
       mk("A4", { channel:"remake", sourceVideoId:"A1", createdAt:"2020-01-01T00:00:00Z" }),    // 二創殼（版本一律算已拍）
       mk("A5", { urgent:true, claimedBy:"小葵", editor:"小葵" }),                               // 已拍、急件
       mk("A6", {}),                                                                            // 台灣源片，但「未拍」→ 老闆：未拍的不要進來
+      mk("A7", { tags:["2025年大流量舊片"], claimedBy:"小葵", editor:"小葵" }),                 // 已拍、但是「舊片」標籤 → 不算進排新片快選
     ],
   };
   TOASTS=[]; RENDERS=0; RESCH=null;
@@ -79,15 +80,16 @@ reset(); realUser=()=>"Regina"; VIEW_AS=null;
   ok("池子不含未拍的 A6（老闆：未拍的不要進來）", !ids.includes("A6"));
 }
 
-// ---- reschOpen：一打開就自動把「還沒排日期」的全部先排好一輪預設建議 ----
-// （老闆要的「先排一個預設的，然後再讓自己調整」——不用先手動勾幾百支）
+// ---- reschOpen：一打開就自動把「還沒排日期」的二創先排好一輪預設建議 ----
+// （老闆要的「先排一個預設的，然後再讓自己調整」——不用先手動勾幾百支。
+//  但「新片」不自動排，留給「排新片快選」用，不然那個功能永遠是空的）
 reset(); realUser=()=>"Regina"; viewResch();
 ok("reschOpen 後 RESCH 有草稿快照", !!RESCH && !!RESCH.draft.A1);
-ok("預設範圍是今天起 28 天", RESCH.to === addDaysStr(T0,27));
+ok("預設範圍是今天起 90 天（範圍本身不用使用者先選才能用）", RESCH.to === addDaysStr(T0,89));
 {
-  const unsched=["A1","A4","A5"]; // 這三支在 reset() 裡本來就沒有 scheduledDate
-  ok("開工具就自動把本來沒排日期的都排進去了", unsched.every(id=>!!RESCH.draft[id].scheduledDate));
-  ok("自動預排也反映在異動清單上（不用等使用者動手）", reschDiff().length===unsched.length);
+  ok("開工具就自動把二創殼 A4 排進去了", !!RESCH.draft.A4.scheduledDate);
+  ok("新片 A1／A5 不會被自動排，留給排新片快選", !RESCH.draft.A1.scheduledDate && !RESCH.draft.A5.scheduledDate);
+  ok("自動預排也反映在異動清單上（不用等使用者動手）", reschDiff().length===1 && reschDiff()[0].id==="A4");
   const days=reschDateRange(RESCH.from, RESCH.to);
   const perDay={}; days.forEach(d=>perDay[d]=0);
   Object.values(RESCH.draft).forEach(x=>{ if(x.scheduledDate) perDay[x.scheduledDate]=(perDay[x.scheduledDate]||0)+1; });
@@ -98,6 +100,68 @@ ok("捨棄草稿異動後，草稿變回跟正式排程一樣，diff 歸零", re
 
 // ---- reschFilteredPool ----
 ok("篩選後的池子不含未拍的 A6（跟 reschPool 一致）", !reschFilteredPool().some(v=>v.id==="A6"));
+
+// ---- 篩選面板預設收起來，不佔版面；按鈕可以展開/收起 ----
+ok("關鍵字/排程狀態篩選預設是收起來的", RESCH.filtersOpen===false);
+reschToggleFiltersOpen();
+ok("按一下會展開", RESCH.filtersOpen===true);
+reschToggleFiltersOpen();
+ok("再按一下會收回去", RESCH.filtersOpen===false);
+
+// ---- 重排教學：影片重排裡面的一頁，只有看得到重排的人看得到 ----
+{
+  const fs=require("fs"), path=require("path");
+  const g=viewReschGuide();
+  ok("教學頁有「照順序做」跟「如果你想要…」兩段", g.includes("一、照順序做") && g.includes("二、如果你想要"));
+  ok("照順序做至少 5 步、如果你想要至少 8 條", RESCH_GUIDE_STEPS.length>=5 && RESCH_GUIDE_IFS.length>=8);
+  const imgs=[...g.matchAll(/src="(guide\/[^"]+)"/g)].map(m=>m[1]);
+  ok("教學頁有截圖", imgs.length>=4);
+  ok("教學頁引用的每張截圖檔案都真的存在", imgs.every(f=>fs.existsSync(path.join(__dirname,"..",f))));
+  ok("影片重排頁有按鈕可以進教學頁", viewResch().includes("reschShowGuide(true)"));
+  ok("教學不另外佔導覽分頁（分頁上限有人守）", !myTabs().some(t=>t[0]==="resch3"));
+  CUR_TAB="resch"; reschShowGuide(true);
+  ok("按「看圖文教學」後，影片重排這一頁顯示的是教學", viewResch().includes("一、照順序做") && !viewResch().includes("resch_newpick_scroll"));
+  reschShowGuide(false);
+  ok("按「開始排」後回到快選畫面", viewResch().includes("resch_newpick_scroll") && !viewResch().includes("一、照順序做"));
+  const keepUser=realUser; realUser=()=>"小明";
+  ok("沒權限的人直接叫 viewReschGuide() 也只會看到沒有權限", viewReschGuide().includes("沒有權限"));
+  realUser=keepUser;
+}
+
+// ---- 排新片快選：卡片式／條列式切換，預設卡片式（有封面）----
+ok("預設是卡片式", RESCH.newPickView==="card");
+{
+  const html=viewResch();
+  ok("卡片式畫面上看得到 resch-quickcard", html.includes("resch-quickcard"));
+  ok("卡片式畫面上看不到 resch-quickrow", !html.includes("resch-quickrow"));
+}
+reschSetNewPickView("list");
+ok("切成條列式之後 newPickView 變成 list", RESCH.newPickView==="list");
+{
+  const html=viewResch();
+  ok("條列式畫面上看得到 resch-quickrow", html.includes("resch-quickrow"));
+  ok("條列式畫面上看不到封面用的 aspect-ratio:9/16（文字為主，不看封面）", !html.includes("aspect-ratio:9/16"));
+}
+reschSetNewPickView("card");
+
+// ---- reschStatusClasses：底色依類型、急件加紅框（快速看出狀態）----
+{
+  const biz=vid("A1"); biz.tags=["代理招商"]; biz.urgent=false;
+  ok("代理招商的類型底色是 resch-t-biz", reschStatusClasses(biz).includes("resch-t-biz"));
+  ok("不是急件就不會加 resch-urgent", !reschStatusClasses(biz).includes("resch-urgent"));
+
+  const sell=vid("A4"); sell.tags=["寵粉"];
+  ok("寵粉的類型底色是 resch-t-sell", reschStatusClasses(sell).includes("resch-t-sell"));
+
+  const traffic=vid("A5"); traffic.tags=[]; traffic.urgent=true;
+  ok("沒有標籤的預設是流量型 resch-t-traffic", reschStatusClasses(traffic).includes("resch-t-traffic"));
+  ok("急件會加 resch-urgent（可以跟類型底色同時出現）", reschStatusClasses(traffic).includes("resch-urgent"));
+}
+{
+  const html=reschCardHTML(vid("A1"));
+  ok("看板卡片的 class 裡真的有套用狀態色", /class="resch-card[^"]*resch-t-/.test(html));
+}
+reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();   // 上面改了 A1/A4/A5 的標籤，重置回乾淨狀態
 RESCH.tagFilter.add("家庭類");
 ok("關鍵字篩家庭類只留 A1", reschFilteredPool().map(v=>v.id).join(",")==="A1");
 RESCH.tagFilter.clear();
@@ -189,10 +253,21 @@ reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
   const ids=reschNewPool().map(v=>v.id).sort();
   ok("排新片的池子不含二創殼 A4", !ids.includes("A4") && ids.includes("A1") && ids.includes("A5"));
   ok("排新片的池子不含未拍的 A6", !ids.includes("A6"));
+  ok("排新片的池子不含標籤有「舊片」的 A7（老闆：舊片是分開的）", !ids.includes("A7"));
+  ok("reschIsOldRecycled 正確判斷 A7 是舊片、A1 不是", reschIsOldRecycled(vid("A7")) && !reschIsOldRecycled(vid("A1")));
+  ok("舊片 A7 還是在整體池子（reschPool）裡，只是不進快選", reschPool().some(v=>v.id==="A7"));
 }
 RESCH.draft.A1.scheduledDate=null;
 RESCH.draft.A5.scheduledDate=null;
 ok("reschNewCandidates 列出還沒排日期的新片", reschNewCandidates().map(v=>v.id).sort().join(",")==="A1,A5");
+
+// ---- 新片每天上限限制在 1~3（老闆：最多調到 3）----
+reschSetNewCapacity(2);
+ok("新片上限可以調到 2", RESCH.newCapacity===2);
+reschSetNewCapacity(5);
+ok("新片上限最高只到 3，不能再調高", RESCH.newCapacity===3);
+reschSetNewCapacity(0);
+ok("新片上限最低是 1，不能調到 0 以下", RESCH.newCapacity===1);
 
 // ---- reschQuickPick：點 1~7 立刻排進最近的那個星期幾，滿了捲到下一週 ----
 reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
@@ -253,16 +328,6 @@ reschQuickPick("A1", 2); // 詳情視窗裡點的星期幾一樣要真的排進�
 ok("詳情視窗裡點星期幾，一樣真的排進草稿", !!RESCH.draft.A1.scheduledDate && reschWd(RESCH.draft.A1.scheduledDate)===2);
 ok("排完之後詳情視窗自動關閉", modalHTML==="");
 
-// ---- reschFillRemainingNew：已拍優先，從近到遠排空檔 ----
-reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
-RESCH.newCapacity=1;
-reschFillRemainingNew();
-{
-  const d1=RESCH.draft.A1.scheduledDate, d5=RESCH.draft.A5.scheduledDate;
-  ok("補滿：已拍完的 A1 跟未拍的 A5 都排到了", !!d1 && !!d5);
-  ok("補滿：已拍完的 A1 排得比未拍的 A5 近（或同一天不同上限時段）", d1<=d5);
-}
-
 // ---- reschDrop：空白天直接放進去，滿了要選對換或多排一支 ----
 reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
 RESCH.capacity=1;
@@ -300,17 +365,11 @@ reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
   ok("vidTitle 本身有帶編號（確認測資真的設對）", vidTitle(a1).includes("119"));
   ok("reschTitle 不帶編號，只有片名", reschTitle(a1)==="片A1" && !reschTitle(a1).includes("119"));
 }
+// ---- reschDiffHTML：老闆「異動清單沒有義意了，全部重排一定全不一樣」
+// 改成只給一句話總結（幾支異動、幾支過期），不逐支列出 ----
 RESCH.draft.A1={scheduledDate:addDaysStr(T0,3), publishTime:""};
-ok("異動清單的片名欄位用 reschTitle（不含編號）", !reschDiffHTML().includes("119"));
-
-// ---- reschDiffHTML：固定高度、可捲動，不要無限往下長 ----
-reschDiscard();
-RESCH.draft.A1={scheduledDate:addDaysStr(T0,3), publishTime:""};
-{
-  const html=reschDiffHTML();
-  ok("異動清單確實包了一個限高可捲動的容器（符合專案 keepscroll 規矩）",
-     /id="resch_diff_scroll"[^>]*class="keepscroll"[^>]*max-height:360px[^>]*overflow-y:auto/.test(html));
-}
+ok("異動總結只講數字，不逐支列出片名", !reschDiffHTML().includes("片A1"));
+ok("異動總結有講到有幾支異動", reschDiffHTML().includes("1"));
 reschDiscard();
 
 // ---- reschDiff / reschApply：只列真的有改的，只寫兩個欄位 ----
@@ -352,9 +411,87 @@ RESCH.draft.A1={scheduledDate:futureDate, publishTime:"09:00"};
   // ---- myTabs()/TAB_ORDER 整合（跟 smoke-v43 互相對照）----
   realUser = ()=>"小葵";
   ok("不是 Regina/Vito/管理員的人，myTabs() 裡沒有 resch", !myTabs().some(t=>t[0]==="resch"));
+  ok("也沒有 resch2（二創重排）", !myTabs().some(t=>t[0]==="resch2"));
   realUser = ()=>"Regina";
   ok("Regina 的 myTabs() 裡有 resch", myTabs().some(t=>t[0]==="resch"));
+  ok("Regina 也看得到 resch2（二創重排）", myTabs().some(t=>t[0]==="resch2"));
   ok("TAB_ORDER 裡 resch 排在 perf 後面、settings 前面", TAB_ORDER.indexOf("resch")>TAB_ORDER.indexOf("perf") && TAB_ORDER.indexOf("resch")<TAB_ORDER.indexOf("settings"));
+  ok("resch2 緊接在 resch 後面", TAB_ORDER.indexOf("resch2")===TAB_ORDER.indexOf("resch")+1);
+
+  // ---- 老闆：「二創的不要放在一起，多一頁來做」——新片頁／二創頁各自只看自己的範圍 ----
+  reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
+  {
+    const newIds=reschFilteredPool("new").map(v=>v.id).sort();
+    const rmkIds=reschFilteredPool("remake").map(v=>v.id).sort();
+    ok("新片頁（scope=new）看得到 A1/A5/A7（新片＋舊片，不含二創殼 A4）", newIds.join(",")==="A1,A5,A7");
+    ok("二創頁（scope=remake）只看得到二創殼 A4", rmkIds.join(",")==="A4");
+  }
+  ok("viewResch()（新片頁）看得到新片 A1，看不到二創殼專屬的二創標籤", viewResch().includes("resch_col_new_unsched") && !viewResch().includes("resch_col_remake_"));
+  ok("viewReschRemake()（二創頁）只有二創的看板欄，沒有新片快選", viewReschRemake().includes("resch_col_remake_unsched") && !viewReschRemake().includes("resch_col_new_") && !viewReschRemake().includes("resch-quickcard"));
+  // 「已完成」（剪完還沒上片）不能被當成已上片而在套用時跳過——真實資料 245 支裡有 221 支是這個階段
+  {
+    reschDiscard();
+    const a1=vid("A1"), keep=a1.stage;
+    a1.stage="已完成";
+    reschQuickPick("A1",1);
+    const d=reschDiff("new").find(x=>x.id==="A1");
+    ok("stage=已完成 的片排了日期，不算過期（套用時會送出）", !!d && reschIsExpired(d)===false);
+    a1.stage="已上片";
+    ok("stage=已上片 的片才算過期", reschIsExpired(d)===true);
+    a1.stage="已完成"; a1.published=true;
+    ok("已完成＋published===true（成品好了、還沒播）不算過期", reschIsExpired(d)===false);
+    delete a1.published; a1.stage=keep;
+    reschDiscard();
+  }
+  // 看板一次看一週：右邊固定七欄（週一～週日），按上一週／下一週換，不用往右滑
+  {
+    reschDiscard(); RESCH.week=0;
+    const cols=(h)=>[...h.matchAll(/id="resch_col_new_(\d{4}-\d{2}-\d{2})"/g)].map(m=>m[1]);
+    const w0=cols(viewResch());
+    ok("看板一次只畫 7 天", w0.length===7);
+    ok("第一欄是週一、最後一欄是週日", reschWd(w0[0])===1 && reschWd(w0[6])===0);
+    ok("第 0 週包含今天", w0.includes(RESCH.from));
+    reschSetWeek(1);
+    const w1=cols(viewResch());
+    ok("按下一週後，七欄整個往後 7 天", w1[0]===addDaysStr(w0[0],7) && w1.length===7);
+    reschSetWeek(-5); ok("不能翻到第 0 週之前", RESCH.week===0);
+    reschSetWeek(999); ok("不能翻超過最後一週", RESCH.week===reschWeekCount()-1 && reschWeekMonday(RESCH.week)<=RESCH.to);
+    RESCH.week=0;
+    // 拖到「下一週」按鈕＝同星期幾往後 7 天
+    const d0=addDaysStr(RESCH.from,3);
+    RESCH.draft["A1"]={scheduledDate:d0, publishTime:"05:00"};
+    reschDropShift({preventDefault(){}, dataTransfer:{getData:()=>"A1"}}, 7);
+    ok("卡片拖到「下一週」會挪到 7 天後的同一個星期幾", RESCH.draft["A1"].scheduledDate===addDaysStr(d0,7));
+    RESCH.draft["A1"]={scheduledDate:RESCH.from, publishTime:"05:00"};
+    reschDropShift({preventDefault(){}, dataTransfer:{getData:()=>"A1"}}, -7);
+    ok("拖到「上一週」但會跑到今天以前：不動", RESCH.draft["A1"].scheduledDate===RESCH.from);
+    reschDiscard();
+  }
+  // 快選按鈕的字：老闆指定「1 2 3 4 5 六 日」，第 6、7 顆要寫國字、點下去還是對應週六、週日
+  {
+    const h=reschWdBtnsHTML("A1");
+    const labels=[...h.matchAll(/>([^<>]+)<\/button>/g)].map(m=>m[1]).join(" ");
+    ok("快選按鈕的字是 1 2 3 4 5 六 日", labels==="1 2 3 4 5 六 日");
+    ok("「六」那顆點下去是 reschQuickPick(…,6)、「日」是 7", /',6\)">六</.test(h) && /',7\)">日</.test(h));
+  }
+  // 沒有任何改動時，底部的「捨棄／套用」要是按不下去的（disabled），有改動才亮
+  {
+    reschDiscard();
+    const before=viewResch();
+    ok("沒改動時套用按鈕是 disabled", /disabled onclick="reschApply\('new'\)"/.test(before));
+    reschQuickPick("A1",1);
+    ok("有改動後套用按鈕可以按", !/disabled onclick="reschApply\('new'\)"/.test(viewResch()) && viewResch().includes("reschApply('new')"));
+    reschDiscard();
+  }
+  ok("viewReschRemake()（二創頁）標題是「二創重排」，不含「排新片快選」", viewReschRemake().includes("二創重排") && !viewReschRemake().includes("排新片快選"));
+  {
+    // 分開套用：只改二創 A4，新片頁的異動清單應該看不到這筆（scope 隔開）
+    RESCH.draft.A4={scheduledDate:addDaysStr(T0,5), publishTime:""};
+    ok("改了二創 A4 之後，scope=remake 的異動有 1 筆", reschDiff("remake").length===1 && reschDiff("remake")[0].id==="A4");
+    ok("scope=new 的異動清單看不到二創 A4 的改動", !reschDiff("new").some(d=>d.id==="A4"));
+  }
+  reschDiscard("remake");
+  ok("reschDiscard('remake') 只捨棄二創的異動，不影響其他", reschDiff("remake").length===0);
 
   console.log(`${pass} passed, ${fail} failed`);
   process.exit(fail?1:0);

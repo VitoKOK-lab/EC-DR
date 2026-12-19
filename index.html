@@ -335,14 +335,104 @@
   a.btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;text-decoration:none}
   /* v262（老闆指定）：影片重排小工具——看板橫向捲動，每欄一天（或「未排日期」），
      卡片可以拖拉到別欄；只有 Regina／Vito／管理員看得到這個分頁。 */
-  .resch-board{display:flex;gap:8px;overflow-x:auto;padding-bottom:6px;margin-top:8px}
-  .resch-col{flex:none;width:188px;min-height:80px;max-height:520px;overflow-y:auto;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px}
-  .resch-col.resch-unsched{background:var(--chip);border-style:dashed}
-  .resch-colhd{font-size:11.5px;font-weight:700;margin-bottom:6px;padding-bottom:4px;border-bottom:1px solid var(--line)}
+  /* 看板：左邊固定「待排的片」，右邊一次一週、固定七欄（週一～週日），不橫向捲 */
+  .resch-wk{display:grid;grid-template-columns:230px minmax(0,1fr);gap:14px;margin-top:12px;align-items:start}
+  .resch-wktitle{display:flex;align-items:baseline;gap:8px;font-size:14px;flex-wrap:wrap}
+  .resch-wktitle span{font-size:12px}
+  .resch-wkside .resch-wktitle{min-height:36px;align-items:center;margin-bottom:8px}
+  .resch-wknav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;min-height:36px}
+  .resch-wknav .resch-wktitle{flex:1 1 200px;justify-content:center}
+  .resch-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+  .resch-col{min-height:120px;max-height:520px;overflow-y:auto;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:0 6px 6px}
+  .resch-col.we{background:var(--chip)}
+  .resch-col.today{border-color:var(--accent)}
+  .resch-col.out{opacity:.45}
+  .resch-col.resch-unsched{border-style:dashed;padding-top:6px}
+  .resch-colhd i{font-style:normal;font-weight:500;opacity:.75;font-variant-numeric:tabular-nums}
+  /* 桌機的日欄比較窄：勾選框疊在封面左上角，把寬度讓給片名（三行） */
+  @media (min-width:861px){
+    .resch-week .resch-cardin{position:relative;padding:6px;gap:6px;align-items:flex-start}
+    .resch-week .resch-cardin input[type=checkbox]{position:absolute;top:3px;left:3px;z-index:1}
+    .resch-week .resch-thumb{width:36px;height:54px}
+    .resch-week .resch-nocover{align-items:flex-end;padding-bottom:5px}
+    .resch-week .resch-cardtt{-webkit-line-clamp:3}
+  }
+  @media (max-width:1250px){ .resch-wk{grid-template-columns:200px minmax(0,1fr)} }
+  /* 手機：待排在上面（限高可捲），一週七天改成由上往下一天一列 */
+  @media (max-width:860px){
+    .resch-wk{grid-template-columns:1fr}
+    .resch-col.resch-unsched{max-height:280px}
+    .resch-week{grid-template-columns:1fr}
+    .resch-week .resch-col{min-height:0;max-height:none}
+    .resch-week .resch-thumb{display:block}
+    .resch-week .resch-col.out{display:none}   /* 已經過去的日子手機上不佔位置 */
+    .resch-wknav .resch-wktitle{order:-1;flex-basis:100%;justify-content:flex-start}
+    .resch-wknav .resch-inlsel{flex:1;min-width:0}
+  }
+  .resch-colhd{position:sticky;top:0;z-index:1;background:inherit;white-space:nowrap;display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px;font-weight:700;margin-bottom:6px;padding:7px 0 5px;border-bottom:1px solid var(--line)}
+  .resch-colcnt{font-size:12px;font-weight:600;opacity:.7;font-variant-numeric:tabular-nums}
   .resch-colhd.full{color:var(--red)}
-  .resch-card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px;margin-bottom:6px;cursor:grab}
-  .resch-card.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+  .resch-empty{font-size:12px;text-align:center;padding:10px 0}
+  .resch-card{background:var(--panel);border:1px solid var(--line);border-radius:6px;margin-bottom:6px;cursor:grab;transition:border-color .15s,box-shadow .15s}
+  .resch-card:hover{border-color:var(--accent)}
+  .resch-card.sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}
   .resch-card:active{cursor:grabbing}
+  .resch-cardin{display:flex;gap:7px;align-items:center;padding:7px;margin:0;cursor:pointer;text-align:left;min-height:44px}
+  .resch-cardin input[type=checkbox]{flex:none;width:17px;height:17px;margin:0;padding:0}
+  .resch-thumb{flex:none;width:30px;height:44px;object-fit:cover;border-radius:4px;display:block}
+  .resch-nocover{background:var(--line);display:flex;align-items:center;justify-content:center;text-align:center;font-size:10px;line-height:1.2}
+  .resch-cardtx{min-width:0;flex:1;display:block;text-align:left}
+  .resch-cardtt{font-size:12px;font-weight:700;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .resch-cardsub{font-size:11.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+  /* 篩選、批次動作：收在看板卡片裡；有勾選時批次列會亮起來，提醒「現在按的會作用在這幾支」 */
+  .resch-filters{display:flex;gap:18px;flex-wrap:wrap;margin-top:10px;padding:10px;background:var(--panel2);border-radius:8px}
+  .resch-batch{margin-top:10px;padding:10px;border:1px dashed var(--line);border-radius:8px;transition:border-color .15s,background .15s}
+  .resch-batch.on{border:1px solid var(--accent);background:var(--panel2)}
+  .resch-assign{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
+  .resch-wdtogs{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;flex:1 1 280px;max-width:360px}
+  .resch-wdtog{padding:0;min-height:36px}
+  .resch-acts{display:grid;grid-template-columns:repeat(3,minmax(0,max-content));gap:6px;margin-top:8px}
+  .resch-acts .btn{padding-left:10px;padding-right:10px;white-space:nowrap}
+  /* 排新片快選：直式封面（9:16）卡片用 grid 自動排，手機兩張一排、桌機一排七八張 */
+  .resch-inlsel{width:auto;display:inline-block;padding:4px 8px;font-size:13px;min-height:34px}
+  .resch-pickbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
+  /* 七個星期幾永遠排成一列七格（不會掉一顆到下一行），上面星期、下面排到第幾週 */
+  .resch-prog{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;flex:1 1 300px;max-width:520px;min-width:0}
+  .resch-progi{display:flex;flex-direction:column;align-items:center;font-size:12px;line-height:1.3;padding:3px 2px;border-radius:6px;background:var(--panel2);border:1px solid var(--line);white-space:nowrap;font-variant-numeric:tabular-nums}
+  .resch-progi i{font-style:normal;font-size:11.5px}
+  .resch-progi.busy{color:var(--red)}
+  .resch-pickscroll{margin-top:10px;max-height:520px;overflow-y:auto;padding-right:4px}
+  .resch-quickgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:10px}
+  .resch-quickcard{background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .resch-quicktt{font-size:12px;font-weight:700;line-height:1.35;margin:6px 6px 5px;height:2.7em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .resch-quickrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;border:1px solid var(--line);border-radius:6px;margin-bottom:6px}
+  .resch-quickrowtt{flex:1 1 180px;min-width:0;font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+  .resch-quickrow .resch-wdbtns{grid-template-columns:repeat(7,36px);flex:none}
+  .resch-wdbtns{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+  .resch-wdbtns.resch-wd7{grid-template-columns:repeat(7,1fr)}
+  .resch-wdbtn{min-height:36px;padding:0;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:inherit;font:inherit;font-size:14px;font-weight:700;cursor:pointer;touch-action:manipulation;transition:border-color .15s,transform .1s}
+  .resch-wdbtn.we{background:var(--chip)}
+  .resch-wdbtn:hover{border-color:var(--accent)}
+  .resch-wdbtn:active{transform:scale(.94)}
+  .resch-wdbtn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+  /* 捨棄／套用：黏在畫面底部，排到哪都按得到 */
+  .resch-applybar{position:sticky;bottom:8px;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;padding:10px 14px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 4px 18px rgba(0,0,0,.14)}
+  .resch-applytx{flex:1 1 200px;min-width:0}
+  /* 底色快速辨識狀態：類型用底色（跟全站既有的流量/招商/寵粉配色一致），
+     急件另外加紅色左框（跟待辦清單的 .urg 同一套），兩個可以同時出現。 */
+  .resch-card.resch-t-traffic,.resch-quickcard.resch-t-traffic,.resch-quickrow.resch-t-traffic{background:var(--trafficbg)}
+  .resch-card.resch-t-biz,.resch-quickcard.resch-t-biz,.resch-quickrow.resch-t-biz{background:var(--salesbg)}
+  .resch-card.resch-t-sell,.resch-quickcard.resch-t-sell,.resch-quickrow.resch-t-sell{background:var(--pamperbg)}
+  .resch-card.resch-urgent,.resch-quickcard.resch-urgent,.resch-quickrow.resch-urgent{border-left:4px solid var(--red)}
+  /* 重排教學頁：左邊步驟編號、右邊說明＋實際畫面截圖 */
+  .resch-gstep{display:flex;gap:12px;margin-top:18px}
+  .resch-gnum{flex:none;width:30px;height:30px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
+  .resch-gbody{flex:1;min-width:0}
+  .resch-gbody b,.resch-gif b{font-size:14.5px}
+  .resch-gbody p,.resch-gif p{font-size:13.5px;line-height:1.7;margin:4px 0 0;max-width:46em}
+  .resch-gimg{display:block;max-width:100%;height:auto;margin-top:10px;border:1px solid var(--line);border-radius:8px}
+  .resch-gif{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+  @media (prefers-reduced-motion:reduce){.resch-wdbtn,.resch-card,.resch-batch{transition:none}}
   /* ===== 海外版（Intl）UI ===== */
   .ilib-card{display:flex;gap:16px;justify-content:space-between;align-items:flex-start;padding:16px 4px;border-bottom:1px solid var(--line)}
   .ilib-card:last-child{border-bottom:none}
@@ -1133,7 +1223,7 @@
   <button class="relogin" onclick="reLogin()">重新登入</button>
 </div>
 
-<script src="app.js?v=46f7c7312521"></script>
-<script type="module" src="fb.js?v=46f7c7312521"></script>
+<script src="app.js?v=47a8389010f0"></script>
+<script type="module" src="fb.js?v=47a8389010f0"></script>
 </body>
 </html>
