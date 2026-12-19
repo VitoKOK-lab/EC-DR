@@ -12620,30 +12620,48 @@ function reschDiff(){
   return out;
 }
 function reschDiscard(){ if(!RESCH) return; RESCH.draft=JSON.parse(JSON.stringify(RESCH.orig)); render(); }
+// 草稿可能開了好幾天才按套用，這段時間裡有些片可能已經上片、或草稿排的日期
+// 已經過了——這種「過期」的異動不該被推到正式排程（不論開草稿的這幾天裡
+// 排了多少天，套用時一律只送「還沒過期」的那幾支，過期的留著不動，等使用者
+// 自己決定要不要重排）。
+function reschIsExpired(d){
+  const v=vid(d.id);
+  if(!v || v.stage==="已上片" || isPublished(v)) return true;   // 這段期間已經上片了
+  if(d.after.scheduledDate && d.after.scheduledDate<today) return true;   // 排的日期已經過去了
+  return false;
+}
 // 套用：只把真的有改的那幾支寫回去（updateMask 精神——只動 scheduledDate／
-// publishTime 這兩格），套用完把目前結果當成新的基準，異動清單歸零。
+// publishTime 這兩格），過期的異動自動跳過不送；套用完把目前結果當成新的基準。
 async function reschApply(){
   if(!RESCH) return;
   const diff=reschDiff();
   if(!diff.length){ toast("沒有異動可以套用",true); return; }
-  if(!confirm(`確定要套用 ${diff.length} 支影片的排程異動？這是正式資料庫，全公司會看到新的排程。`)) return;
+  const applicable=diff.filter(d=>!reschIsExpired(d));
+  const expiredN=diff.length-applicable.length;
+  if(!applicable.length){ toast(`這 ${diff.length} 支異動都已經過期或上片了，沒有可以套用的`,true); return; }
+  if(!confirm(`確定要套用 ${applicable.length} 支影片的排程異動？這是正式資料庫，全公司會看到新的排程。${expiredN?`\n\n（另外 ${expiredN} 支已經過期或上片，會自動跳過不送）`:""}`)) return;
   let ok=0, fail=0;
-  for(const d of diff){
+  for(const d of applicable){
     const v=vid(d.id); const label=`影片重排：${vidTitle(v)||d.id}　${d.before.scheduledDate||"未排"}→${d.after.scheduledDate||"未排"}`;
     const r=await write("PUT", `/api/videos/${d.id}`, {video:{scheduledDate:d.after.scheduledDate||null, publishTime:d.after.publishTime||""}}, null);
     try{ logA(label, "videos/"+d.id); }catch(e){}
     if(r!==false) ok++; else fail++;
   }
-  toast(fail ? `已套用 ${ok} 支，${fail} 支失敗（請檢查網路後重開工具再試）` : `已套用 ${ok} 支排程異動`, fail>0);
-  RESCH.orig=JSON.parse(JSON.stringify(RESCH.draft));
+  // 過期的那幾支維持原本的 orig（不當成已套用），其餘才推進新基準，
+  // 下次異動清單還會繼續顯示那些過期的（提醒使用者要處理）。
+  applicable.forEach(d=>{ if(RESCH.orig[d.id]) RESCH.orig[d.id]=JSON.parse(JSON.stringify(RESCH.draft[d.id])); });
+  toast(fail ? `已套用 ${ok} 支，${fail} 支失敗（請檢查網路後重開工具再試）${expiredN?`，${expiredN} 支過期已跳過`:""}`
+             : `已套用 ${ok} 支排程異動${expiredN?`，${expiredN} 支過期已跳過`:""}`, fail>0);
   render();
 }
 function reschDiffHTML(){
   const diff=reschDiff();
   if(!diff.length) return `<p class="muted" style="font-size:13px">目前草稿跟正式排程一樣，沒有異動。</p>`;
-  return `<table class="responsive"><thead><tr><th>影片</th><th>原本</th><th>改成</th></tr></thead><tbody>${
-    diff.map(d=>{ const v=vid(d.id);
-      return `<tr><td data-label="影片">${esc(vidTitle(v))}</td>
+  const expiredN=diff.filter(reschIsExpired).length;
+  return `${expiredN?`<p class="muted" style="font-size:12px;color:var(--red)">其中 ${expiredN} 支已經過期或上片了，按「套用」時會自動跳過不送（下面用灰色標出來）。</p>`:""}
+  <table class="responsive"><thead><tr><th>影片</th><th>原本</th><th>改成</th></tr></thead><tbody>${
+    diff.map(d=>{ const v=vid(d.id); const exp=reschIsExpired(d);
+      return `<tr${exp?' style="opacity:.5"':''}><td data-label="影片">${esc(vidTitle(v))}${exp?'　<span class="muted" style="font-size:11px">（過期，會跳過）</span>':''}</td>
         <td data-label="原本">${esc(d.before.scheduledDate||"未排")}${d.before.publishTime?(' '+esc(d.before.publishTime)):''}</td>
         <td data-label="改成"><b>${esc(d.after.scheduledDate||"未排")}${d.after.publishTime?(' '+esc(d.after.publishTime)):''}</b></td></tr>`;
     }).join("")}</tbody></table>`;

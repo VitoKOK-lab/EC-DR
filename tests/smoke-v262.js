@@ -312,7 +312,8 @@ ok("reschSwapWith：A4 變成 A1 原本的日期時間", RESCH.draft.A4.schedule
 // ---- reschDiff / reschApply：只列真的有改的，只寫兩個欄位 ----
 reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
 ok("捨棄掉自動預排之後，diff 是空的", reschDiff().length===0);
-RESCH.draft.A1={scheduledDate:"2026-03-03", publishTime:"09:00"};
+const futureDate=addDaysStr(T0,10);
+RESCH.draft.A1={scheduledDate:futureDate, publishTime:"09:00"};
 {
   const diff=reschDiff();
   ok("改了 A1 之後 diff 只有 1 筆", diff.length===1 && diff[0].id==="A1");
@@ -320,10 +321,29 @@ RESCH.draft.A1={scheduledDate:"2026-03-03", publishTime:"09:00"};
 (async()=>{
   await reschApply();
   const a1 = STATE.videos.find(v=>v.id==="A1");
-  ok("套用後，正式資料的 scheduledDate 真的被寫入", a1.scheduledDate==="2026-03-03");
+  ok("套用後，正式資料的 scheduledDate 真的被寫入", a1.scheduledDate===futureDate);
   ok("套用後，正式資料的 publishTime 真的被寫入", a1.publishTime==="09:00");
   ok("套用不會動到名字等其他欄位", a1.name==="片A1");
   ok("套用後重新基準，diff 歸零", reschDiff().length===0);
+
+  // ---- reschIsExpired / reschApply：過期（日期已過或已上片）的異動自動跳過 ----
+  reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
+  const pastDate=addDaysStr(T0,-5);
+  RESCH.draft.A1={scheduledDate:pastDate, publishTime:""};   // 草稿排的日期已經過去了
+  RESCH.draft.A4={scheduledDate:addDaysStr(T0,3), publishTime:""};   // 這支還沒過期
+  ok("排到過去日期的異動算過期", reschIsExpired(reschDiff().find(d=>d.id==="A1")));
+  ok("排到未來日期的異動不算過期", !reschIsExpired(reschDiff().find(d=>d.id==="A4")));
+  await reschApply();
+  const a1b=STATE.videos.find(v=>v.id==="A1"), a4b=STATE.videos.find(v=>v.id==="A4");
+  ok("過期的 A1 不會真的被寫進正式資料", a1b.scheduledDate!==pastDate);
+  ok("沒過期的 A4 照樣被寫進正式資料", a4b.scheduledDate===addDaysStr(T0,3));
+  ok("過期的異動套用後還留在異動清單裡（沒被當成已處理）", reschDiff().some(d=>d.id==="A1"));
+  ok("沒過期的套用後從異動清單消失", !reschDiff().some(d=>d.id==="A4"));
+
+  reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
+  RESCH.draft.A1={scheduledDate:addDaysStr(T0,3), publishTime:""};
+  const a1live=STATE.videos.find(v=>v.id==="A1"); a1live.stage="已上片";   // 這段期間別人已經把它標成上片了
+  ok("已經上片的影片算過期，不管草稿排了什麼日期", reschIsExpired(reschDiff().find(d=>d.id==="A1")));
 
   // ---- myTabs()/TAB_ORDER 整合（跟 smoke-v43 互相對照）----
   realUser = ()=>"小葵";
