@@ -12325,8 +12325,10 @@ function reschDateRange(from, to){ const out=[]; let d=from, guard=0;
 function reschWd(ds){ return new Date(ds+"T00:00:00").getDay(); }   // 0=日...6=六，對應 weekdayZh 的索引
 
 let RESCH=null;
-// 打開工具：拉一份草稿快照。重複打開（例如切分頁又切回來）不會弄丟正在改的草稿，
-// 只有明確按「重新載入」才會真的放棄重來。
+// 打開工具：拉一份草稿快照，並自動把「還沒排日期」的全部先排一輪預設建議
+// （老闆要的「先排一個預設的，然後再讓自己調整」——有幾百支片不可能叫人
+// 自己一支一支勾）。真的要重頭看「跟正式排程完全一樣」的畫面，按「捨棄草稿異動」。
+// 重複打開（例如切分頁又切回來）不會弄丟正在改的草稿，只有明確按「重新載入」才會真的放棄重來。
 function reschOpen(){
   if(!canResch()) return;
   if(RESCH) return;
@@ -12336,6 +12338,7 @@ function reschOpen(){
     tagFilter:new Set(), shotFilter:"all", dateFilter:"all",
     selected:new Set(), weekdays:new Set(), capacity: +((STATE.settings||{}).dailyTarget)||4,
     draft:JSON.parse(JSON.stringify(orig)), orig };
+  reschPlaceCore(pool.filter(v=>!RESCH.draft[v.id].scheduledDate));
 }
 function reschReload(){ RESCH=null; reschOpen(); render(); }
 function reschSetRange(from,to){ if(!RESCH) return; if(from) RESCH.from=from; if(to) RESCH.to=to; render(); }
@@ -12430,15 +12433,12 @@ function reschRandomizeSelected(){
   toast(placed<ids.length ? `隨機排了 ${placed} 支，範圍已經滿了，剩下 ${ids.length-placed} 支沒排到` : `已隨機排好 ${placed} 支`, placed<ids.length);
   render();
 }
-// 規則建議（v262 第一版，不用金鑰）：依目前篩選結果裡「還沒排日期」的影片，
-// 急件優先、同一天盡量不同類型（流量型／寵粉／代理招商輪流），
-// 由早到晚的空額依序塞。等老闆那邊設好安全的後端代理（Cloudflare Worker
-// 或 Firebase Function，金鑰絕對不能放進這支公開的 app.js），
-// 這裡再換成真的呼叫 Claude API 生成建議——串接點就是這個函式。
-function reschSuggestRule(){
-  if(!RESCH) return;
-  const candidates=reschFilteredPool().filter(v=>!RESCH.draft[v.id].scheduledDate);
-  if(!candidates.length){ toast("目前篩選結果裡沒有還沒排日期的影片",true); return; }
+// 規則排法的核心（不 toast、不 render，給「建議排法」按鈕跟「開工具自動預排」共用）：
+// 急件優先、同一天盡量不同類型（流量型／寵粉／代理招商輪流），由早到晚的空額依序塞。
+// 等老闆那邊設好安全的後端代理（Cloudflare Worker 或 Firebase Function，
+// 金鑰絕對不能放進這支公開的 app.js），這裡再換成真的呼叫 Claude API 生成建議。
+function reschPlaceCore(candidates){
+  if(!RESCH || !candidates.length) return {placed:0, total:0};
   const byType={};
   candidates.forEach(v=>{ const t=vidType(v); (byType[t]=byType[t]||[]).push(v); });
   Object.values(byType).forEach(arr=>arr.sort((a,b)=>(isUrgent(b)?1:0)-(isUrgent(a)?1:0)));
@@ -12453,7 +12453,14 @@ function reschSuggestRule(){
     RESCH.draft[v.id]={scheduledDate:open[0], publishTime:""};
     placed++;
   }
-  toast(placed<order.length ? `建議排了 ${placed} 支，範圍已經滿了，剩下 ${order.length-placed} 支沒排到` : `已建議排好 ${placed} 支（規則版，還沒接 AI）`, placed<order.length);
+  return {placed, total:order.length};
+}
+function reschSuggestRule(){
+  if(!RESCH) return;
+  const candidates=reschFilteredPool().filter(v=>!RESCH.draft[v.id].scheduledDate);
+  if(!candidates.length){ toast("目前篩選結果裡沒有還沒排日期的影片",true); return; }
+  const {placed,total}=reschPlaceCore(candidates);
+  toast(placed<total ? `建議排了 ${placed} 支，範圍已經滿了，剩下 ${total-placed} 支沒排到` : `已建議排好 ${placed} 支（規則版，還沒接 AI）`, placed<total);
   render();
 }
 // 異動清單：草稿跟套用前最後一次基準（orig）比，只列真的有改的
@@ -12527,6 +12534,7 @@ function viewResch(){
     </div>`;
   }).join("");
   return `<h2>影片重排小工具<span class="muted" style="font-size:13px;font-weight:400">（草稿模式，按「套用」才會真的寫進正式排程）</span></h2>
+  <p class="muted" style="font-size:12.5px;margin-top:-8px">一打開就先把所有「還沒排日期」的片自動排好一輪預設建議，下面都還是草稿——不滿意就調整，或按「重新載入」整個重來。</p>
   <div class="card">
     <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center">
       <label>範圍　<input type="date" value="${RESCH.from}" onchange="reschSetRange(this.value,null)"> ～ <input type="date" value="${RESCH.to}" onchange="reschSetRange(null,this.value)"></label>

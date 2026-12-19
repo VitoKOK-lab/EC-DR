@@ -77,12 +77,24 @@ reset(); realUser=()=>"Regina"; VIEW_AS=null;
   ok("池子包含未拍急件 A5", ids.includes("A5"));
 }
 
-// ---- reschOpen / reschFilteredPool ----
-reset(); realUser=()=>"Regina";
-viewResch();
+// ---- reschOpen：一打開就自動把「還沒排日期」的全部先排好一輪預設建議 ----
+// （老闆要的「先排一個預設的，然後再讓自己調整」——不用先手動勾幾百支）
+reset(); realUser=()=>"Regina"; viewResch();
 ok("reschOpen 後 RESCH 有草稿快照", !!RESCH && !!RESCH.draft.A1);
 ok("預設範圍是今天起 28 天", RESCH.to === addDaysStr(T0,27));
+{
+  const unsched=["A1","A4","A5"]; // 這三支在 reset() 裡本來就沒有 scheduledDate
+  ok("開工具就自動把本來沒排日期的都排進去了", unsched.every(id=>!!RESCH.draft[id].scheduledDate));
+  ok("自動預排也反映在異動清單上（不用等使用者動手）", reschDiff().length===unsched.length);
+  const days=reschDateRange(RESCH.from, RESCH.to);
+  const perDay={}; days.forEach(d=>perDay[d]=0);
+  Object.values(RESCH.draft).forEach(x=>{ if(x.scheduledDate) perDay[x.scheduledDate]=(perDay[x.scheduledDate]||0)+1; });
+  ok("自動預排沒有超過每日上限", Object.values(perDay).every(n=>n<=RESCH.capacity));
+}
+reschDiscard();
+ok("捨棄草稿異動後，草稿變回跟正式排程一樣，diff 歸零", reschDiff().length===0);
 
+// ---- reschFilteredPool ----
 RESCH.shotFilter="shot";
 {
   const ids=reschFilteredPool().map(v=>v.id);
@@ -96,7 +108,7 @@ ok("關鍵字篩家庭類只留 A1", reschFilteredPool().map(v=>v.id).join(",")=
 RESCH.tagFilter.clear();
 
 // ---- reschAssignToWeekdays：尊重每日上限 ----
-reset(); realUser=()=>"Regina"; viewResch();
+reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
 RESCH.capacity=1;
 RESCH.selected = new Set(["A1","A4","A5"]);
 RESCH.weekdays = new Set([0,1,2,3,4,5,6]); // 全部星期都勾，確保範圍內一定有空位
@@ -108,7 +120,7 @@ reschAssignToWeekdays();
 }
 
 // 上限塞滿時，剩下的排不進去要老實說
-reset(); realUser=()=>"Regina"; viewResch();
+reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
 RESCH.from=T0; RESCH.to=T0; // 範圍只有一天
 RESCH.capacity=1;
 RESCH.weekdays = new Set([reschWd(T0)]);
@@ -121,7 +133,7 @@ reschAssignToWeekdays();
 }
 
 // ---- reschUnschedule：大量重排先「拿掉」，清空選取的日期 ----
-reset(); realUser=()=>"Regina"; viewResch();
+reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
 RESCH.draft.A1={scheduledDate:"2026-04-01", publishTime:"08:00"};
 RESCH.draft.A4={scheduledDate:"2026-04-02", publishTime:""};
 RESCH.selected=new Set(["A1","A4"]);
@@ -131,12 +143,12 @@ ok("拿掉：publishTime 也一起清空", RESCH.draft.A1.publishTime==="");
 ok("拿掉：沒選的 A5 不受影響", RESCH.draft.A5.scheduledDate===undefined || RESCH.draft.A5.scheduledDate===null);
 ok("拿掉：有提示訊息", TOASTS.some(t=>t.includes("清空日期")));
 
-reset(); realUser=()=>"Regina"; viewResch();
+reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
 reschUnschedule();
 ok("拿掉：沒選影片時會擋下來", TOASTS.some(t=>t.includes("先選影片")));
 
 // ---- reschSwapTwo ----
-reset(); realUser=()=>"Regina"; viewResch();
+reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
 RESCH.draft.A1={scheduledDate:"2026-01-05", publishTime:"10:00"};
 RESCH.draft.A4={scheduledDate:"2026-01-10", publishTime:"18:00"};
 RESCH.selected=new Set(["A1","A4"]);
@@ -144,13 +156,13 @@ reschSwapTwo();
 ok("交換時間：A1 變成 A4 原本的日期時間", RESCH.draft.A1.scheduledDate==="2026-01-10" && RESCH.draft.A1.publishTime==="18:00");
 ok("交換時間：A4 變成 A1 原本的日期時間", RESCH.draft.A4.scheduledDate==="2026-01-05" && RESCH.draft.A4.publishTime==="10:00");
 
-reset(); realUser=()=>"Regina"; viewResch();
+reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
 RESCH.selected=new Set(["A1"]);
 reschSwapTwo();
 ok("交換時間：選不是剛好兩支要擋下來", TOASTS.some(t=>t.includes("剛好選兩支")));
 
 // ---- reschRandomizeSelected：只動「還沒排日期」的 ----
-reset(); realUser=()=>"Regina"; viewResch();
+reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
 RESCH.draft.A1={scheduledDate:"2026-02-01", publishTime:""}; // 已經排過，理論上不該被隨機排覆蓋
 RESCH.selected=new Set(["A1","A4","A5"]);
 reschRandomizeSelected();
@@ -162,7 +174,7 @@ ok("隨機排：還沒排的 A4/A5 被排進範圍內", !!RESCH.draft.A4.schedul
 }
 
 // ---- reschSuggestRule：急件優先、不超過每日上限 ----
-reset(); realUser=()=>"Regina"; viewResch();
+reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
 RESCH.capacity=1;
 RESCH.from=T0; RESCH.to=addDaysStr(T0,1);
 reschSuggestRule();
@@ -175,8 +187,8 @@ ok("規則建議：有排出東西（提示訊息出現）", TOASTS.some(t=>t.in
 }
 
 // ---- reschDiff / reschApply：只列真的有改的，只寫兩個欄位 ----
-reset(); realUser=()=>"Regina"; viewResch();
-ok("剛打開草稿還沒改動時，diff 是空的", reschDiff().length===0);
+reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
+ok("捨棄掉自動預排之後，diff 是空的", reschDiff().length===0);
 RESCH.draft.A1={scheduledDate:"2026-03-03", publishTime:"09:00"};
 {
   const diff=reschDiff();
