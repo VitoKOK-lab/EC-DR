@@ -39,8 +39,9 @@ function reset(){
       mk("A1", { tags:["家庭類"], claimedBy:"小葵", editor:"小葵" }),                         // 台灣源片，已拍（有 editor）
       mk("A2", { stage:"已上片" }),                                                           // 已上片 → 不在池子裡
       mk("A3", { locale:"en" }),                                                              // 海外源片 → 不在池子裡（zoneOfVideo!="tw"）
-      mk("A4", { channel:"remake", sourceVideoId:"A1", createdAt:"2020-01-01T00:00:00Z" }),    // 二創殼
-      mk("A5", { urgent:true }),                                                               // 未拍、急件
+      mk("A4", { channel:"remake", sourceVideoId:"A1", createdAt:"2020-01-01T00:00:00Z" }),    // 二創殼（版本一律算已拍）
+      mk("A5", { urgent:true, claimedBy:"小葵", editor:"小葵" }),                               // 已拍、急件
+      mk("A6", {}),                                                                            // 台灣源片，但「未拍」→ 老闆：未拍的不要進來
     ],
   };
   TOASTS=[]; RENDERS=0; RESCH=null;
@@ -74,7 +75,8 @@ reset(); realUser=()=>"Regina"; VIEW_AS=null;
   ok("池子不含已上片 A2", !ids.includes("A2"));
   ok("池子不含海外源片 A3", !ids.includes("A3"));
   ok("池子包含二創殼 A4", ids.includes("A4"));
-  ok("池子包含未拍急件 A5", ids.includes("A5"));
+  ok("池子包含已拍的急件 A5", ids.includes("A5"));
+  ok("池子不含未拍的 A6（老闆：未拍的不要進來）", !ids.includes("A6"));
 }
 
 // ---- reschOpen：一打開就自動把「還沒排日期」的全部先排好一輪預設建議 ----
@@ -95,14 +97,7 @@ reschDiscard();
 ok("捨棄草稿異動後，草稿變回跟正式排程一樣，diff 歸零", reschDiff().length===0);
 
 // ---- reschFilteredPool ----
-RESCH.shotFilter="shot";
-{
-  const ids=reschFilteredPool().map(v=>v.id);
-  ok("拍攝狀態=已拍完 只留有 editor/claimedBy 的 A1（A4 是版本一律算已拍）", ids.includes("A1") && ids.includes("A4") && !ids.includes("A5"));
-}
-RESCH.shotFilter="notshot";
-ok("拍攝狀態=未拍 只留 A5", reschFilteredPool().map(v=>v.id).join(",")==="A5");
-RESCH.shotFilter="all";
+ok("篩選後的池子不含未拍的 A6（跟 reschPool 一致）", !reschFilteredPool().some(v=>v.id==="A6"));
 RESCH.tagFilter.add("家庭類");
 ok("關鍵字篩家庭類只留 A1", reschFilteredPool().map(v=>v.id).join(",")==="A1");
 RESCH.tagFilter.clear();
@@ -198,17 +193,16 @@ reschAssignToWeekdays();
   ok("同一天排進去的三支，上片時間依序是 05/06/07 點", times.join(",")==="05:00,06:00,07:00");
 }
 
-// ---- 排新片快選（不含二創）：reschNewPool / reschNewCandidates 排序 ----
+// ---- 排新片快選（不含二創）：reschNewPool（池子已經保證全部都拍完了，不用再分優先順序）----
 reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
 {
   const ids=reschNewPool().map(v=>v.id).sort();
   ok("排新片的池子不含二創殼 A4", !ids.includes("A4") && ids.includes("A1") && ids.includes("A5"));
+  ok("排新片的池子不含未拍的 A6", !ids.includes("A6"));
 }
-RESCH.draft.A1.scheduledDate=null; // 讓 A1(已拍) 跟 A5(未拍) 都還沒排，才能看排序
-{
-  const order=reschNewCandidates().map(v=>v.id);
-  ok("補滿排序：已拍完的 A1 排在未拍的 A5 前面", order.indexOf("A1")<order.indexOf("A5"));
-}
+RESCH.draft.A1.scheduledDate=null;
+RESCH.draft.A5.scheduledDate=null;
+ok("reschNewCandidates 列出還沒排日期的新片", reschNewCandidates().map(v=>v.id).sort().join(",")==="A1,A5");
 
 // ---- reschQuickPick：點 1~7 立刻排進最近的那個星期幾，滿了捲到下一週 ----
 reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
