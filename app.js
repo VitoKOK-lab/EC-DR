@@ -12347,9 +12347,15 @@ function reschTimeForSlot(ds){
 }
 
 let RESCH=null;
-// 打開工具：拉一份草稿快照，並自動把「還沒排日期」的全部先排一輪預設建議
+// 打開工具：拉一份草稿快照，並自動把「還沒排日期」的二創先排一輪預設建議
 // （老闆要的「先排一個預設的，然後再讓自己調整」——有幾百支片不可能叫人
 // 自己一支一支勾）。真的要重頭看「跟正式排程完全一樣」的畫面，按「捨棄草稿異動」。
+//
+// ⚠️ 只自動排「二創殼」，不動「新片」——新片有自己專門的「排新片快選」
+// （點星期幾、自己的每日上限 1~3），如果開工具就被這支自動排掉，
+// 快選那邊永遠是空的，等於那個功能做了沒人用得到。二創沒有專門的快選
+// 流程，才讓它一樣吃「開工具自動預排」這一輪。
+//
 // 重複打開（例如切分頁又切回來）不會弄丟正在改的草稿，只有明確按「重新載入」才會真的放棄重來。
 function reschOpen(){
   if(!canResch()) return;
@@ -12361,7 +12367,7 @@ function reschOpen(){
     selected:new Set(), weekdays:new Set(), capacity: +((STATE.settings||{}).dailyTarget)||4,
     newCapacity:1,   // 「排新片」快選區自己的每日上限，預設 1，跟整體的 capacity 分開算
     draft:JSON.parse(JSON.stringify(orig)), orig };
-  reschPlaceCore(pool.filter(v=>!RESCH.draft[v.id].scheduledDate));
+  reschPlaceCore(pool.filter(v=>isRemake(v) && !RESCH.draft[v.id].scheduledDate));
 }
 function reschReload(){ RESCH=null; reschOpen(); render(); }
 function reschSetRange(from,to){ if(!RESCH) return; if(from) RESCH.from=from; if(to) RESCH.to=to; render(); }
@@ -12712,7 +12718,7 @@ function viewResch(){
   </div>
   <div class="card">
     <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center">
-      <label>每天上限　<input type="number" min="1" style="width:70px" value="${RESCH.capacity}" onchange="reschSetCapacity(this.value)"></label>
+      <label>每天上限（二創／批次操作用）　<input type="number" min="1" style="width:70px" value="${RESCH.capacity}" onchange="reschSetCapacity(this.value)"></label>
       <button class="btn sec sm" onclick="reschReload()">重新載入</button>
       <button class="btn sec sm" onclick="reschToggleFiltersOpen()">${RESCH.filtersOpen?'收起篩選 ▲':'篩選（範圍／關鍵字／排程狀態） ▼'}</button>
     </div>

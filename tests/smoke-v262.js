@@ -79,15 +79,16 @@ reset(); realUser=()=>"Regina"; VIEW_AS=null;
   ok("池子不含未拍的 A6（老闆：未拍的不要進來）", !ids.includes("A6"));
 }
 
-// ---- reschOpen：一打開就自動把「還沒排日期」的全部先排好一輪預設建議 ----
-// （老闆要的「先排一個預設的，然後再讓自己調整」——不用先手動勾幾百支）
+// ---- reschOpen：一打開就自動把「還沒排日期」的二創先排好一輪預設建議 ----
+// （老闆要的「先排一個預設的，然後再讓自己調整」——不用先手動勾幾百支。
+//  但「新片」不自動排，留給「排新片快選」用，不然那個功能永遠是空的）
 reset(); realUser=()=>"Regina"; viewResch();
 ok("reschOpen 後 RESCH 有草稿快照", !!RESCH && !!RESCH.draft.A1);
 ok("預設範圍是今天起 90 天（範圍本身不用使用者先選才能用）", RESCH.to === addDaysStr(T0,89));
 {
-  const unsched=["A1","A4","A5"]; // 這三支在 reset() 裡本來就沒有 scheduledDate
-  ok("開工具就自動把本來沒排日期的都排進去了", unsched.every(id=>!!RESCH.draft[id].scheduledDate));
-  ok("自動預排也反映在異動清單上（不用等使用者動手）", reschDiff().length===unsched.length);
+  ok("開工具就自動把二創殼 A4 排進去了", !!RESCH.draft.A4.scheduledDate);
+  ok("新片 A1／A5 不會被自動排，留給排新片快選", !RESCH.draft.A1.scheduledDate && !RESCH.draft.A5.scheduledDate);
+  ok("自動預排也反映在異動清單上（不用等使用者動手）", reschDiff().length===1 && reschDiff()[0].id==="A4");
   const days=reschDateRange(RESCH.from, RESCH.to);
   const perDay={}; days.forEach(d=>perDay[d]=0);
   Object.values(RESCH.draft).forEach(x=>{ if(x.scheduledDate) perDay[x.scheduledDate]=(perDay[x.scheduledDate]||0)+1; });
