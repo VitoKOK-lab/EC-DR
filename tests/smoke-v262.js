@@ -36,7 +36,7 @@ function reset(){
     settings:{ dailyTarget:4, videoTags:["家庭類"], sources:["srcA"], postPlatforms:[], shopeeAccounts:[], msAccounts:[], exchangeRates:{} },
     schedule:{}, tasks:{}, shifts:{}, logs:[], deletedVideos:[],
     videos:[
-      mk("A1", { tags:["家庭類"], claimedBy:"小葵", editor:"小葵" }),                         // 台灣源片，已拍（有 editor）
+      mk("A1", { tags:["家庭類"], claimedBy:"小葵", editor:"小葵", code:"119" }),               // 台灣源片，已拍（有 editor），code 用來測「不要帶編號」
       mk("A2", { stage:"已上片" }),                                                           // 已上片 → 不在池子裡
       mk("A3", { locale:"en" }),                                                              // 海外源片 → 不在池子裡（zoneOfVideo!="tw"）
       mk("A4", { channel:"remake", sourceVideoId:"A1", createdAt:"2020-01-01T00:00:00Z" }),    // 二創殼（版本一律算已拍）
@@ -168,18 +168,8 @@ ok("隨機排：還沒排的 A4/A5 被排進範圍內", !!RESCH.draft.A4.schedul
   ok("隨機排：排進去的日期都在範圍內", days.includes(RESCH.draft.A4.scheduledDate) && days.includes(RESCH.draft.A5.scheduledDate));
 }
 
-// ---- reschSuggestRule：急件優先、不超過每日上限 ----
-reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
-RESCH.capacity=1;
-RESCH.from=T0; RESCH.to=addDaysStr(T0,1);
-reschSuggestRule();
-ok("規則建議：有排出東西（提示訊息出現）", TOASTS.some(t=>t.includes("建議排")));
-{
-  const days=reschDateRange(RESCH.from, RESCH.to);
-  const perDay = {}; days.forEach(d=>perDay[d]=0);
-  Object.values(RESCH.draft).forEach(x=>{ if(x.scheduledDate) perDay[x.scheduledDate]=(perDay[x.scheduledDate]||0)+1; });
-  ok("規則建議：沒有任何一天超過每日上限", Object.values(perDay).every(n=>n<=RESCH.capacity));
-}
+// reschSuggestRule（「建議排法」按鈕）已經拿掉——老闆：暫時不接真的 AI 留著也沒用。
+// reschPlaceCore() 的急件優先／不超過每日上限，已經在上面「reschOpen 自動預排」那段測過。
 
 // ---- 自動排程預設上片時間：第 1/2/3 支依序 05:00/06:00/07:00 ----
 reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
@@ -302,6 +292,26 @@ RESCH.draft.A4={scheduledDate:"2026-07-08", publishTime:"09:00"};
 reschSwapWith("A1","A4");
 ok("reschSwapWith：A1 變成 A4 原本的日期時間", RESCH.draft.A1.scheduledDate==="2026-07-08" && RESCH.draft.A1.publishTime==="09:00");
 ok("reschSwapWith：A4 變成 A1 原本的日期時間", RESCH.draft.A4.scheduledDate==="2026-07-07" && RESCH.draft.A4.publishTime==="08:00");
+
+// ---- reschTitle：畫面上不要帶編號／篇號（vidTitle 會自動加 vidCode 前綴）----
+reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
+{
+  const a1=vid("A1");
+  ok("vidTitle 本身有帶編號（確認測資真的設對）", vidTitle(a1).includes("119"));
+  ok("reschTitle 不帶編號，只有片名", reschTitle(a1)==="片A1" && !reschTitle(a1).includes("119"));
+}
+RESCH.draft.A1={scheduledDate:addDaysStr(T0,3), publishTime:""};
+ok("異動清單的片名欄位用 reschTitle（不含編號）", !reschDiffHTML().includes("119"));
+
+// ---- reschDiffHTML：固定高度、可捲動，不要無限往下長 ----
+reschDiscard();
+RESCH.draft.A1={scheduledDate:addDaysStr(T0,3), publishTime:""};
+{
+  const html=reschDiffHTML();
+  ok("異動清單確實包了一個限高可捲動的容器（符合專案 keepscroll 規矩）",
+     /id="resch_diff_scroll"[^>]*class="keepscroll"[^>]*max-height:360px[^>]*overflow-y:auto/.test(html));
+}
+reschDiscard();
 
 // ---- reschDiff / reschApply：只列真的有改的，只寫兩個欄位 ----
 reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();

@@ -12313,6 +12313,10 @@ document.addEventListener("keydown", function(e){ if(TUT_ON && e.key==="Escape")
 // 預設的；等老闆那邊設好 Cloudflare Worker，「建議」按鈕再接上去
 // （串接的位置寫在 reschSuggest 裡）。
 function canResch(){ return !VIEW_AS && (isOwner() || ["Regina","Vito"].includes(currentUser())); }
+// 這個工具裡顯示片名一律不要帶編號／篇號（vidTitle 會自動加 vidCode 前綴，
+// 老闆：排的時候只看片名，數字沒意義反而分心）——只有寫進操作紀錄（logA）
+// 那種內部留底的地方才留編號方便查，畫面上一律用這支。
+function reschTitle(v){ return vidName(v); }
 // 工具管的範圍：台灣源片（中文、一創）＋二創殼、還沒真的上片
 // （已經上片的就不用再「重排」了，那是已經發生過的事），而且一定要「已經拍完」——
 // 老闆：「未拍的不要進來」，毛片都還沒有，排日期沒有意義，也容易跟真正能上片的片搞混。
@@ -12427,7 +12431,7 @@ function reschUndoQuickPick(){
   if(!RESCH || !RESCH.undoStack || !RESCH.undoStack.length){ toast("沒有可以復原的動作了",true); return; }
   const last=RESCH.undoStack.pop();
   RESCH.draft[last.id]=last.prev;
-  toast(`已復原「${esc(vidTitle(vid(last.id)))}」`);
+  toast(`已復原「${esc(reschTitle(vid(last.id)))}」`);
   render();
 }
 // 卡片太長的片名／要看文案：點卡片本身打開大圖＋完整片名＋文案，裡面一樣可以點 1~7
@@ -12437,7 +12441,7 @@ function reschOpenPickDetail(id){
                        : `<div style="width:100%;height:180px;border-radius:8px;background:var(--line);display:flex;align-items:center;justify-content:center;font-size:14px" class="muted">沒做封面</div>`;
   document.getElementById("modalRoot").innerHTML=`<div class="modal" onclick="modalBackdrop(event)"><div class="box" onclick="event.stopPropagation()">
     ${cv}
-    <h3 style="margin-top:10px">${esc(vidTitle(v))}</h3>
+    <h3 style="margin-top:10px">${esc(reschTitle(v))}</h3>
     ${v.videoCopy?`<p style="font-size:13px;white-space:pre-wrap">${esc(v.videoCopy)}</p>`:'<p class="muted" style="font-size:13px">（沒有文案）</p>'}
     <div class="muted" style="font-size:12px;margin-top:6px">點星期幾就排進去：</div>
     <div class="row" style="gap:4px;flex-wrap:wrap;margin-top:6px">
@@ -12496,7 +12500,7 @@ function reschOpenDropConflict(id, ds){
   const occ=Object.keys(RESCH.draft).filter(k=>k!==id && RESCH.draft[k].scheduledDate===ds);
   const rows=occ.map(oid=>{ const v=vid(oid);
     return `<div class="row" style="justify-content:space-between;align-items:center;margin-top:6px;gap:8px">
-      <span style="font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(vidTitle(v))}</span>
+      <span style="font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(reschTitle(v))}</span>
       <button class="btn sec sm" style="white-space:nowrap" onclick="reschSwapWith('${esc(jsEsc(id))}','${esc(jsEsc(oid))}')">跟這支對換</button>
     </div>`; }).join("");
   document.getElementById("modalRoot").innerHTML=`<div class="modal" onclick="modalBackdrop(event)"><div class="box" onclick="event.stopPropagation()">
@@ -12575,10 +12579,10 @@ function reschRandomizeSelected(){
   toast(placed<ids.length ? `隨機排了 ${placed} 支，範圍已經滿了，剩下 ${ids.length-placed} 支沒排到` : `已隨機排好 ${placed} 支`, placed<ids.length);
   render();
 }
-// 規則排法的核心（不 toast、不 render，給「建議排法」按鈕跟「開工具自動預排」共用）：
+// 規則排法的核心（不 toast、不 render），給「開工具自動預排」用：
 // 急件優先、同一天盡量不同類型（流量型／寵粉／代理招商輪流），由早到晚的空額依序塞。
-// 等老闆那邊設好安全的後端代理（Cloudflare Worker 或 Firebase Function，
-// 金鑰絕對不能放進這支公開的 app.js），這裡再換成真的呼叫 Claude API 生成建議。
+// v262 原本還有一顆「建議排法」按鈕重複呼叫這支，老闆說暫時不接真的 AI
+// 留著也沒用，已經拿掉——開工具那一輪自動預排用的就是這套規則，效果一樣。
 function reschPlaceCore(candidates){
   if(!RESCH || !candidates.length) return {placed:0, total:0};
   const byType={};
@@ -12596,14 +12600,6 @@ function reschPlaceCore(candidates){
     placed++;
   }
   return {placed, total:order.length};
-}
-function reschSuggestRule(){
-  if(!RESCH) return;
-  const candidates=reschFilteredPool().filter(v=>!RESCH.draft[v.id].scheduledDate);
-  if(!candidates.length){ toast("目前篩選結果裡沒有還沒排日期的影片",true); return; }
-  const {placed,total}=reschPlaceCore(candidates);
-  toast(placed<total ? `建議排了 ${placed} 支，範圍已經滿了，剩下 ${total-placed} 支沒排到` : `已建議排好 ${placed} 支（規則版，還沒接 AI）`, placed<total);
-  render();
 }
 // 異動清單：草稿跟套用前最後一次基準（orig）比，只列真的有改的
 function reschDiff(){
@@ -12655,12 +12651,14 @@ function reschDiffHTML(){
   if(!diff.length) return `<p class="muted" style="font-size:13px">目前草稿跟正式排程一樣，沒有異動。</p>`;
   const expiredN=diff.filter(reschIsExpired).length;
   return `${expiredN?`<p class="muted" style="font-size:12px;color:var(--red)">其中 ${expiredN} 支已經過期或上片了，按「套用」時會自動跳過不送（下面用灰色標出來）。</p>`:""}
+  <div id="resch_diff_scroll" class="keepscroll" style="max-height:360px;overflow-y:auto">
   <table class="responsive"><thead><tr><th>影片</th><th>原本</th><th>改成</th></tr></thead><tbody>${
     diff.map(d=>{ const v=vid(d.id); const exp=reschIsExpired(d);
-      return `<tr${exp?' style="opacity:.5"':''}><td data-label="影片">${esc(vidTitle(v))}${exp?'　<span class="muted" style="font-size:11px">（過期，會跳過）</span>':''}</td>
+      return `<tr${exp?' style="opacity:.5"':''}><td data-label="影片">${esc(reschTitle(v))}${exp?'　<span class="muted" style="font-size:11px">（過期，會跳過）</span>':''}</td>
         <td data-label="原本">${esc(d.before.scheduledDate||"未排")}${d.before.publishTime?(' '+esc(d.before.publishTime)):''}</td>
         <td data-label="改成"><b>${esc(d.after.scheduledDate||"未排")}${d.after.publishTime?(' '+esc(d.after.publishTime)):''}</b></td></tr>`;
-    }).join("")}</tbody></table>`;
+    }).join("")}</tbody></table>
+  </div>`;
 }
 function reschCardHTML(v){
   const id=v.id, sel=RESCH.selected.has(id);
@@ -12672,7 +12670,7 @@ function reschCardHTML(v){
       <input type="checkbox" ${sel?'checked':''} onchange="reschToggleSel('${esc(jsEsc(id))}')" style="margin-top:3px">
       ${cv}
       <span style="min-width:0">
-        <span style="font-size:12px;font-weight:700;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(vidTitle(v))}</span>
+        <span style="font-size:12px;font-weight:700;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(reschTitle(v))}</span>
         <span class="muted" style="font-size:10.5px">${esc(v.editor||v.claimedBy||v.assignedTo||"—")}${isRemake(v)?'　'+esc(rmkOrdLabel(v)):''}　${esc(t)}</span>
       </span>
     </label></div>`;
@@ -12746,7 +12744,7 @@ function viewResch(){
           <div style="cursor:pointer" onclick="reschOpenPickDetail('${esc(jsEsc(v.id))}')" title="點看大圖、完整片名、文案">
             ${cv}
             <div style="padding:5px 5px 0">
-              <div style="font-size:11.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(vidTitle(v))}</div>
+              <div style="font-size:11.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(reschTitle(v))}</div>
             </div>
           </div>
           <div style="padding:4px 5px 5px">
@@ -12772,7 +12770,6 @@ function viewResch(){
       <button class="btn sec sm" onclick="reschUnschedule()">拿掉選取的排程（清空日期）</button>
       <button class="btn sec sm" onclick="reschSwapTwo()">交換時間（要剛好選兩支）</button>
       <button class="btn sec sm" onclick="reschRandomizeSelected()">把選取裡還沒排的隨機排</button>
-      <button class="btn sec sm" onclick="reschSuggestRule()">建議排法（目前是規則版，未接 AI）</button>
     </div>
     <div class="muted" style="font-size:11.5px;margin-top:6px">大量重排的順序：全選符合的 →「拿掉選取的排程」清空日期 → 再用「分配到星期」或「隨機排」重新排進去。少數幾支要對調，才用「交換時間」。</div>
   </div>
