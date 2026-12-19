@@ -12346,6 +12346,16 @@ function reschToggleWd(n){ if(!RESCH) return; n=+n; if(RESCH.weekdays.has(n)) RE
 function reschSetCapacity(n){ if(!RESCH) return; RESCH.capacity=Math.max(1,+n||1); render(); }
 function reschToggleSel(id){ if(!RESCH) return; if(RESCH.selected.has(id)) RESCH.selected.delete(id); else RESCH.selected.add(id); render(); }
 function reschClearSel(){ if(!RESCH) return; RESCH.selected.clear(); render(); }
+// 拿掉排程：選取的影片清空日期（回到「未排日期」欄），之後再用分配/隨機/建議重排。
+// 大量重排的標準流程是「先拿掉、再排」，不是逐支改——這支就是那個「拿掉」。
+function reschUnschedule(){
+  if(!RESCH) return;
+  const ids=Array.from(RESCH.selected);
+  if(!ids.length){ toast("先選影片（打勾）",true); return; }
+  ids.forEach(id=>{ if(RESCH.draft[id]) RESCH.draft[id]={scheduledDate:null, publishTime:""}; });
+  toast(`已把 ${ids.length} 支清空日期，回到「未排日期」`);
+  render();
+}
 // 篩選後「可以操作的池子」——依關鍵字（標籤）、拍攝狀態、排程狀態三個維度篩，
 // 老闆舉的例子「家庭類、已拍完、未上片」正好是這三個維度各挑一個值。
 function reschFilteredPool(){
@@ -12562,10 +12572,12 @@ function viewResch(){
       </div>
     </div>
     <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">
+      <button class="btn sec sm" onclick="reschUnschedule()">拿掉選取的排程（清空日期）</button>
       <button class="btn sec sm" onclick="reschSwapTwo()">交換時間（要剛好選兩支）</button>
       <button class="btn sec sm" onclick="reschRandomizeSelected()">把選取裡還沒排的隨機排</button>
       <button class="btn sec sm" onclick="reschSuggestRule()">建議排法（目前是規則版，未接 AI）</button>
     </div>
+    <div class="muted" style="font-size:11.5px;margin-top:6px">大量重排的順序：全選符合的 →「拿掉選取的排程」清空日期 → 再用「分配到星期」或「隨機排」重新排進去。少數幾支要對調，才用「交換時間」。</div>
   </div>
 
   <div class="card" style="margin-top:10px">

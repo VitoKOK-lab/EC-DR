@@ -120,6 +120,21 @@ reschAssignToWeekdays();
   ok("排不下時會提示哪些沒排到", TOASTS.some(t=>t.includes("沒排到")));
 }
 
+// ---- reschUnschedule：大量重排先「拿掉」，清空選取的日期 ----
+reset(); realUser=()=>"Regina"; viewResch();
+RESCH.draft.A1={scheduledDate:"2026-04-01", publishTime:"08:00"};
+RESCH.draft.A4={scheduledDate:"2026-04-02", publishTime:""};
+RESCH.selected=new Set(["A1","A4"]);
+reschUnschedule();
+ok("拿掉：選取的影片日期被清空", RESCH.draft.A1.scheduledDate===null && RESCH.draft.A4.scheduledDate===null);
+ok("拿掉：publishTime 也一起清空", RESCH.draft.A1.publishTime==="");
+ok("拿掉：沒選的 A5 不受影響", RESCH.draft.A5.scheduledDate===undefined || RESCH.draft.A5.scheduledDate===null);
+ok("拿掉：有提示訊息", TOASTS.some(t=>t.includes("清空日期")));
+
+reset(); realUser=()=>"Regina"; viewResch();
+reschUnschedule();
+ok("拿掉：沒選影片時會擋下來", TOASTS.some(t=>t.includes("先選影片")));
+
 // ---- reschSwapTwo ----
 reset(); realUser=()=>"Regina"; viewResch();
 RESCH.draft.A1={scheduledDate:"2026-01-05", publishTime:"10:00"};
