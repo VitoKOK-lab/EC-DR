@@ -112,7 +112,7 @@ ok("再按一下會收回去", RESCH.filtersOpen===false);
 ok("操作指南預設是收起來的", RESCH.guideOpen===false);
 reschToggleGuide();
 ok("按一下會展開", RESCH.guideOpen===true);
-ok("展開時畫面上看得到步驟文字", viewResch().includes("排新片快選") && viewResch().includes("異動清單"));
+ok("展開時畫面上看得到步驟文字", viewResch().includes("排新片快選") && viewResch().includes("異動"));
 reschToggleGuide();
 ok("再按一下會收回去", RESCH.guideOpen===false);
 ok("收起來時指南的說明文字不會印在畫面上（不要又變成滿版廢話）", !viewResch().includes("最快最常用的流程"));
@@ -317,16 +317,6 @@ reschQuickPick("A1", 2); // 詳情視窗裡點的星期幾一樣要真的排進�
 ok("詳情視窗裡點星期幾，一樣真的排進草稿", !!RESCH.draft.A1.scheduledDate && reschWd(RESCH.draft.A1.scheduledDate)===2);
 ok("排完之後詳情視窗自動關閉", modalHTML==="");
 
-// ---- reschFillRemainingNew：已拍優先，從近到遠排空檔 ----
-reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
-RESCH.newCapacity=1;
-reschFillRemainingNew();
-{
-  const d1=RESCH.draft.A1.scheduledDate, d5=RESCH.draft.A5.scheduledDate;
-  ok("補滿：已拍完的 A1 跟未拍的 A5 都排到了", !!d1 && !!d5);
-  ok("補滿：已拍完的 A1 排得比未拍的 A5 近（或同一天不同上限時段）", d1<=d5);
-}
-
 // ---- reschDrop：空白天直接放進去，滿了要選對換或多排一支 ----
 reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
 RESCH.capacity=1;
@@ -364,17 +354,11 @@ reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
   ok("vidTitle 本身有帶編號（確認測資真的設對）", vidTitle(a1).includes("119"));
   ok("reschTitle 不帶編號，只有片名", reschTitle(a1)==="片A1" && !reschTitle(a1).includes("119"));
 }
+// ---- reschDiffHTML：老闆「異動清單沒有義意了，全部重排一定全不一樣」
+// 改成只給一句話總結（幾支異動、幾支過期），不逐支列出 ----
 RESCH.draft.A1={scheduledDate:addDaysStr(T0,3), publishTime:""};
-ok("異動清單的片名欄位用 reschTitle（不含編號）", !reschDiffHTML().includes("119"));
-
-// ---- reschDiffHTML：固定高度、可捲動，不要無限往下長 ----
-reschDiscard();
-RESCH.draft.A1={scheduledDate:addDaysStr(T0,3), publishTime:""};
-{
-  const html=reschDiffHTML();
-  ok("異動清單確實包了一個限高可捲動的容器（符合專案 keepscroll 規矩）",
-     /id="resch_diff_scroll"[^>]*class="keepscroll"[^>]*max-height:360px[^>]*overflow-y:auto/.test(html));
-}
+ok("異動總結只講數字，不逐支列出片名", !reschDiffHTML().includes("片A1"));
+ok("異動總結有講到有幾支異動", reschDiffHTML().includes("1"));
 reschDiscard();
 
 // ---- reschDiff / reschApply：只列真的有改的，只寫兩個欄位 ----
@@ -416,9 +400,31 @@ RESCH.draft.A1={scheduledDate:futureDate, publishTime:"09:00"};
   // ---- myTabs()/TAB_ORDER 整合（跟 smoke-v43 互相對照）----
   realUser = ()=>"小葵";
   ok("不是 Regina/Vito/管理員的人，myTabs() 裡沒有 resch", !myTabs().some(t=>t[0]==="resch"));
+  ok("也沒有 resch2（二創重排）", !myTabs().some(t=>t[0]==="resch2"));
   realUser = ()=>"Regina";
   ok("Regina 的 myTabs() 裡有 resch", myTabs().some(t=>t[0]==="resch"));
+  ok("Regina 也看得到 resch2（二創重排）", myTabs().some(t=>t[0]==="resch2"));
   ok("TAB_ORDER 裡 resch 排在 perf 後面、settings 前面", TAB_ORDER.indexOf("resch")>TAB_ORDER.indexOf("perf") && TAB_ORDER.indexOf("resch")<TAB_ORDER.indexOf("settings"));
+  ok("resch2 緊接在 resch 後面", TAB_ORDER.indexOf("resch2")===TAB_ORDER.indexOf("resch")+1);
+
+  // ---- 老闆：「二創的不要放在一起，多一頁來做」——新片頁／二創頁各自只看自己的範圍 ----
+  reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
+  {
+    const newIds=reschFilteredPool("new").map(v=>v.id).sort();
+    const rmkIds=reschFilteredPool("remake").map(v=>v.id).sort();
+    ok("新片頁（scope=new）看得到 A1/A5/A7（新片＋舊片，不含二創殼 A4）", newIds.join(",")==="A1,A5,A7");
+    ok("二創頁（scope=remake）只看得到二創殼 A4", rmkIds.join(",")==="A4");
+  }
+  ok("viewResch()（新片頁）看得到新片 A1，看不到二創殼專屬的二創標籤", viewResch().includes("新片／舊片") && !viewResch().includes("只處理二創殼"));
+  ok("viewReschRemake()（二創頁）標題是「二創重排」，不含「排新片快選」", viewReschRemake().includes("二創重排") && !viewReschRemake().includes("排新片快選"));
+  {
+    // 分開套用：只改二創 A4，新片頁的異動清單應該看不到這筆（scope 隔開）
+    RESCH.draft.A4={scheduledDate:addDaysStr(T0,5), publishTime:""};
+    ok("改了二創 A4 之後，scope=remake 的異動有 1 筆", reschDiff("remake").length===1 && reschDiff("remake")[0].id==="A4");
+    ok("scope=new 的異動清單看不到二創 A4 的改動", !reschDiff("new").some(d=>d.id==="A4"));
+  }
+  reschDiscard("remake");
+  ok("reschDiscard('remake') 只捨棄二創的異動，不影響其他", reschDiff("remake").length===0);
 
   console.log(`${pass} passed, ${fail} failed`);
   process.exit(fail?1:0);
