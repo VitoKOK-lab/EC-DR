@@ -507,6 +507,22 @@ RESCH.draft.A1={scheduledDate:futureDate, publishTime:"09:00"};
     ok("退完之後又變回灰的", btn(viewResch()).includes("disabled"));
     reschDiscard();
   }
+  // 排程日期已經過去的片＝已經播出，不能進池子（正式資料曾因為這個算出 886 支「新片」，
+  // 按「全部拿掉」再套用會把歷史排程清空）
+  {
+    const past=addDaysStr(today,-5), fut=addDaysStr(today,5);
+    STATE.videos.push(Object.assign({}, vid("A1"), {id:"P1", stage:"已完成", published:true, scheduledDate:past}));
+    STATE.videos.push(Object.assign({}, vid("A1"), {id:"P2", stage:"已完成", published:true, scheduledDate:today}));
+    STATE.videos.push(Object.assign({}, vid("A1"), {id:"P3", stage:"已完成", published:true, scheduledDate:fut}));
+    RESCH=null; viewResch();
+    ok("排程日已過的 P1 不在池子裡", !reschPool().some(v=>v.id==="P1") && !RESCH.draft["P1"]);
+    ok("排在今天的 P2、排在未來的 P3 還在池子裡", reschPool().some(v=>v.id==="P2") && reschPool().some(v=>v.id==="P3"));
+    ok("「已經有 N 支新片排了日期」不會把 P1 算進去", !reschNewScheduled().some(v=>v.id==="P1"));
+    reschClearAllNew();
+    ok("全部拿掉之後，異動清單裡沒有 P1（不會被套用清掉歷史排程）", !reschDiff().some(d=>d.id==="P1") && reschDiff().some(d=>d.id==="P3"));
+    STATE.videos=STATE.videos.filter(v=>!["P1","P2","P3"].includes(v.id));
+    RESCH=null; viewResch(); reschDiscard();
+  }
   // 快選按鈕的字：老闆指定「1 2 3 4 5 六 日」，第 6、7 顆要寫國字、點下去還是對應週六、週日
   {
     const h=reschWdBtnsHTML("A1");

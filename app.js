@@ -12329,8 +12329,13 @@ function reschStatusClasses(v){
 // 工具管的範圍：台灣源片（中文、一創）＋二創殼、還沒真的上片
 // （已經上片的就不用再「重排」了，那是已經發生過的事），而且一定要「已經拍完」——
 // 老闆：「未拍的不要進來」，毛片都還沒有，排日期沒有意義，也容易跟真正能上片的片搞混。
+// ⚠️ 排程日期已經過去的片＝已經播出，一律不進來。
+//    實際上片後沒有人會回來把 stage 改成「已上片」（大多停在「已完成」），只看 stage 的話，
+//    歷年播過的幾百支全部會被當成「還沒上片的新片」（正式資料曾經算出 886 支），
+//    按「全部拿掉」再套用就會把歷史排程整個清空。所以用「排的日期 < 今天」當已播出的判斷。
 function reschPool(){
   return (STATE.videos||[]).filter(v=> v && !v.deleted && v.stage!=="已上片" && vidShot(v)
+    && !(v.scheduledDate && v.scheduledDate<today)
     && ((isSourceVid(v) && zoneOfVideo(v)==="tw") || isRemake(v)));
 }
 function addDaysStr(ds, n){ const d=new Date(ds+"T00:00:00"); d.setDate(d.getDate()+n); return d.toISOString().slice(0,10); }
