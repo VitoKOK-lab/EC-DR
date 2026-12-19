@@ -12773,8 +12773,8 @@ function viewResch(){
             </div>
           </div>
           <div style="padding:4px 5px 5px">
-            <div class="row" style="gap:2px;flex-wrap:wrap">
-              ${[1,2,3,4,5,6,7].map(n=>`<button class="btn sec sm" style="padding:1px 5px;font-size:10.5px;min-width:18px" onclick="reschQuickPick('${esc(jsEsc(v.id))}',${n})">${n}</button>`).join("")}
+            <div class="row" style="gap:4px;flex-wrap:wrap">
+              ${[1,2,3,4,5,6,7].map(n=>`<button class="btn sec sm" style="padding:0;font-size:14px;font-weight:700;min-width:30px;min-height:30px" onclick="reschQuickPick('${esc(jsEsc(v.id))}',${n})">${n}</button>`).join("")}
             </div>
           </div>
         </div>`;
