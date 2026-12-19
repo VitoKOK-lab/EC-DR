@@ -12627,7 +12627,7 @@ function viewResch(){
   const cols=days.map(d=>{
     const inDay=filtered.filter(v=>(RESCH.draft[v.id]||{}).scheduledDate===d);
     const n=countOf(d), full=n>=RESCH.capacity;
-    return `<div class="resch-col" ondragover="event.preventDefault()" ondrop="reschDrop(event,'${d}')">
+    return `<div id="resch_col_${d}" class="resch-col keepscroll" ondragover="event.preventDefault()" ondrop="reschDrop(event,'${d}')">
       <div class="resch-colhd ${full?'full':''}">${esc(d.slice(5))}（${T("日一二三四五六","SMTWTFS")[reschWd(d)]}）<span class="muted" style="font-size:10.5px">　${n}/${RESCH.capacity}</span></div>
       ${inDay.map(reschCardHTML).join("")||'<div class="muted" style="font-size:11px;padding:6px 0">—</div>'}
     </div>`;
@@ -12675,8 +12675,8 @@ function viewResch(){
       <label>新片每天上限　<input type="number" min="1" style="width:60px" value="${RESCH.newCapacity}" onchange="reschSetNewCapacity(this.value)"></label>
       <button class="btn sec sm" onclick="reschFillRemainingNew()">把剩下還沒點的新片補滿（已拍完優先，近到遠）</button>
     </div>
-    <div class="muted" style="font-size:11.5px;margin-top:4px">每張卡點 1~7＝週一~週日，立刻排進最近的那一天；額滿了自動跳下週同一天。</div>
-    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px">
+    <div class="muted" style="font-size:11.5px;margin-top:4px">每張卡點 1~7＝週一~週日，立刻排進最近的那一天；額滿了自動跳下週同一天。還沒排的有 ${newPickCandidates.length} 支，這一區可以往下捲，不用分頁。</div>
+    <div id="resch_newpick_scroll" class="keepscroll row" style="gap:8px;flex-wrap:wrap;margin-top:10px;max-height:360px;overflow-y:auto;padding-right:4px">
       ${newPickCandidates.map(v=>{
         const cv=hasCover(v) ? `<img src="${esc(coverUrl(v))}" alt="" loading="lazy" style="width:100%;height:72px;object-fit:cover;border-radius:6px 6px 0 0">`
                              : `<div style="width:100%;height:72px;border-radius:6px 6px 0 0;background:var(--line);display:flex;align-items:center;justify-content:center;font-size:20px" class="muted">🎬</div>`;
@@ -12714,7 +12714,7 @@ function viewResch(){
   <div class="card" style="margin-top:10px">
     <b style="font-size:14px">看板（可以直接拖拉卡片到別的日期）</b>
     <div class="resch-board">
-      <div class="resch-col resch-unsched" ondragover="event.preventDefault()" ondrop="reschDrop(event,'')">
+      <div id="resch_col_unsched" class="resch-col resch-unsched keepscroll" ondragover="event.preventDefault()" ondrop="reschDrop(event,'')">
         <div class="resch-colhd">未排日期<span class="muted" style="font-size:10.5px">　${unsched.length} 支</span></div>
         ${unsched.map(reschCardHTML).join("")||'<div class="muted" style="font-size:11px;padding:6px 0">—</div>'}
       </div>
