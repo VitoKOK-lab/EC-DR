@@ -42,6 +42,7 @@ function reset(){
       mk("A4", { channel:"remake", sourceVideoId:"A1", createdAt:"2020-01-01T00:00:00Z" }),    // 二創殼（版本一律算已拍）
       mk("A5", { urgent:true, claimedBy:"小葵", editor:"小葵" }),                               // 已拍、急件
       mk("A6", {}),                                                                            // 台灣源片，但「未拍」→ 老闆：未拍的不要進來
+      mk("A7", { tags:["2025年大流量舊片"], claimedBy:"小葵", editor:"小葵" }),                 // 已拍、但是「舊片」標籤 → 不算進排新片快選
     ],
   };
   TOASTS=[]; RENDERS=0; RESCH=null;
@@ -216,6 +217,9 @@ reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
   const ids=reschNewPool().map(v=>v.id).sort();
   ok("排新片的池子不含二創殼 A4", !ids.includes("A4") && ids.includes("A1") && ids.includes("A5"));
   ok("排新片的池子不含未拍的 A6", !ids.includes("A6"));
+  ok("排新片的池子不含標籤有「舊片」的 A7（老闆：舊片是分開的）", !ids.includes("A7"));
+  ok("reschIsOldRecycled 正確判斷 A7 是舊片、A1 不是", reschIsOldRecycled(vid("A7")) && !reschIsOldRecycled(vid("A1")));
+  ok("舊片 A7 還是在整體池子（reschPool）裡，只是不進快選", reschPool().some(v=>v.id==="A7"));
 }
 RESCH.draft.A1.scheduledDate=null;
 RESCH.draft.A5.scheduledDate=null;

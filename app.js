@@ -12391,8 +12391,15 @@ function reschUnschedule(){
 // ------- 排新片快選（一張卡＋週一～週日 1~7 按鈕）-------
 // 只排「新片」（不含二創殼），每天上限是自己獨立的一個數字（newCapacity），
 // 跟整體工具的「每天上限」分開算，預設 1 支，老闆可以自己調整（例如改 2）。
+//
+// 老闆：「舊片是分開的，先排完新片，再來排舊片」——「舊片」是指標籤裡
+// 有「舊片」字樣的（例如「2025年大流量舊片」），這些重新拿出來上架的
+// 舊片不算進「排新片快選」，不然新舊混在一起沒辦法先排完新片再處理舊片。
+// 這些舊片還是在整體池子（reschPool）裡，留給「二創／批次操作設定」
+// 那邊的篩選器（勾舊片的標籤）＋「看板＋批次操作」處理。
+function reschIsOldRecycled(v){ return videoTagsOf(v).some(t=>String(t||"").includes("舊片")); }
 function reschSetNewCapacity(n){ if(!RESCH) return; RESCH.newCapacity=Math.min(3,Math.max(1,+n||1)); render(); }
-function reschNewPool(){ return reschPool().filter(v=>!isRemake(v)); }
+function reschNewPool(){ return reschPool().filter(v=>!isRemake(v) && !reschIsOldRecycled(v)); }
 function reschNewCandidates(){
   if(!RESCH) return [];
   return reschNewPool().filter(v=>!RESCH.draft[v.id].scheduledDate);
@@ -12717,37 +12724,6 @@ function viewResch(){
     <span class="muted" style="font-size:11px">↑ 底色＝類型，紅色左框＝急件，可以同時出現</span>
   </div>
   <div class="card">
-    <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center">
-      <label>每天上限（二創／批次操作用）　<input type="number" min="1" style="width:70px" value="${RESCH.capacity}" onchange="reschSetCapacity(this.value)"></label>
-      <button class="btn sec sm" onclick="reschReload()">重新載入</button>
-      <button class="btn sec sm" onclick="reschToggleFiltersOpen()">${RESCH.filtersOpen?'收起篩選 ▲':'篩選（範圍／關鍵字／排程狀態） ▼'}</button>
-    </div>
-    ${RESCH.filtersOpen?`<div class="row" style="gap:16px;flex-wrap:wrap;margin-top:10px">
-      <div>
-        <div class="muted" style="font-size:12px;margin-bottom:4px">範圍（預設抓 90 天，一般不用改）</div>
-        <label><input type="date" value="${RESCH.from}" onchange="reschSetRange(this.value,null)"> ～ <input type="date" value="${RESCH.to}" onchange="reschSetRange(null,this.value)"></label>
-      </div>
-      <div>
-        <div class="muted" style="font-size:12px;margin-bottom:4px">關鍵字／標籤</div>
-        <div class="row" style="gap:4px;flex-wrap:wrap;max-width:360px">${allTags.map(t=>
-          `<button class="btn ${RESCH.tagFilter.has(t)?'':'sec'} sm" style="padding:3px 9px;font-size:11px" onclick="reschToggleTag('${esc(jsEsc(t))}')">${esc(dataLabel(t))}</button>`).join("")||'<span class="muted" style="font-size:12px">（沒有標籤資料）</span>'}</div>
-      </div>
-      <div>
-        <div class="muted" style="font-size:12px;margin-bottom:4px">排程狀態</div>
-        <div class="row" style="gap:4px">
-          <button class="btn ${RESCH.dateFilter==='all'?'':'sec'} sm" onclick="reschSetDateFilter('all')">全部</button>
-          <button class="btn ${RESCH.dateFilter==='scheduled'?'':'sec'} sm" onclick="reschSetDateFilter('scheduled')">已排程</button>
-          <button class="btn ${RESCH.dateFilter==='unscheduled'?'':'sec'} sm" onclick="reschSetDateFilter('unscheduled')">未上片（草稿裡還沒排）</button>
-        </div>
-      </div>
-    </div>`:""}
-    <div class="muted" style="font-size:12px;margin-top:8px">共 ${filtered.length} 支（${unsched.length} 支還沒排日期）
-      <button class="btn sec sm" style="margin-left:8px" onclick="reschSelectAllFiltered()">全選</button>
-      <button class="btn sec sm" onclick="reschClearSel()">清除選取（${RESCH.selected.size}）</button>
-    </div>
-  </div>
-
-  <div class="card" style="margin-top:10px">
     <b style="font-size:14px">排新片快選</b>
     <div class="row" style="gap:8px;align-items:center;margin-top:6px">
       <label>新片每天上限（1~3）　<input type="number" min="1" max="3" style="width:60px" value="${RESCH.newCapacity}" onchange="reschSetNewCapacity(this.value)"></label>
@@ -12779,6 +12755,38 @@ function viewResch(){
           </div>
         </div>`;
       }).join("") || '<span class="muted" style="font-size:12px">目前沒有還沒排日期的新片</span>'}
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:10px">
+    <b style="font-size:14px">二創／批次操作設定</b>
+    <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center;margin-top:6px">
+      <label>每天上限（二創／批次操作用）　<input type="number" min="1" style="width:70px" value="${RESCH.capacity}" onchange="reschSetCapacity(this.value)"></label>
+      <button class="btn sec sm" onclick="reschReload()">重新載入</button>
+      <button class="btn sec sm" onclick="reschToggleFiltersOpen()">${RESCH.filtersOpen?'收起篩選 ▲':'篩選（範圍／關鍵字／排程狀態） ▼'}</button>
+    </div>
+    ${RESCH.filtersOpen?`<div class="row" style="gap:16px;flex-wrap:wrap;margin-top:10px">
+      <div>
+        <div class="muted" style="font-size:12px;margin-bottom:4px">範圍（預設抓 90 天，一般不用改）</div>
+        <label><input type="date" value="${RESCH.from}" onchange="reschSetRange(this.value,null)"> ～ <input type="date" value="${RESCH.to}" onchange="reschSetRange(null,this.value)"></label>
+      </div>
+      <div>
+        <div class="muted" style="font-size:12px;margin-bottom:4px">關鍵字／標籤</div>
+        <div class="row" style="gap:4px;flex-wrap:wrap;max-width:360px">${allTags.map(t=>
+          `<button class="btn ${RESCH.tagFilter.has(t)?'':'sec'} sm" style="padding:3px 9px;font-size:11px" onclick="reschToggleTag('${esc(jsEsc(t))}')">${esc(dataLabel(t))}</button>`).join("")||'<span class="muted" style="font-size:12px">（沒有標籤資料）</span>'}</div>
+      </div>
+      <div>
+        <div class="muted" style="font-size:12px;margin-bottom:4px">排程狀態</div>
+        <div class="row" style="gap:4px">
+          <button class="btn ${RESCH.dateFilter==='all'?'':'sec'} sm" onclick="reschSetDateFilter('all')">全部</button>
+          <button class="btn ${RESCH.dateFilter==='scheduled'?'':'sec'} sm" onclick="reschSetDateFilter('scheduled')">已排程</button>
+          <button class="btn ${RESCH.dateFilter==='unscheduled'?'':'sec'} sm" onclick="reschSetDateFilter('unscheduled')">未上片（草稿裡還沒排）</button>
+        </div>
+      </div>
+    </div>`:""}
+    <div class="muted" style="font-size:12px;margin-top:8px">共 ${filtered.length} 支（${unsched.length} 支還沒排日期）
+      <button class="btn sec sm" style="margin-left:8px" onclick="reschSelectAllFiltered()">全選</button>
+      <button class="btn sec sm" onclick="reschClearSel()">清除選取（${RESCH.selected.size}）</button>
     </div>
   </div>
 
