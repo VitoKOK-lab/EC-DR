@@ -108,6 +108,31 @@ ok("按一下會展開", RESCH.filtersOpen===true);
 reschToggleFiltersOpen();
 ok("再按一下會收回去", RESCH.filtersOpen===false);
 
+// ---- 操作指南：預設收起來，按鈕可以展開/收起 ----
+ok("操作指南預設是收起來的", RESCH.guideOpen===false);
+reschToggleGuide();
+ok("按一下會展開", RESCH.guideOpen===true);
+ok("展開時畫面上看得到步驟文字", viewResch().includes("排新片快選") && viewResch().includes("異動清單"));
+reschToggleGuide();
+ok("再按一下會收回去", RESCH.guideOpen===false);
+ok("收起來時指南的說明文字不會印在畫面上（不要又變成滿版廢話）", !viewResch().includes("最快最常用的流程"));
+
+// ---- 排新片快選：卡片式／條列式切換，預設卡片式（有封面）----
+ok("預設是卡片式", RESCH.newPickView==="card");
+{
+  const html=viewResch();
+  ok("卡片式畫面上看得到 resch-quickcard", html.includes("resch-quickcard"));
+  ok("卡片式畫面上看不到 resch-quickrow", !html.includes("resch-quickrow"));
+}
+reschSetNewPickView("list");
+ok("切成條列式之後 newPickView 變成 list", RESCH.newPickView==="list");
+{
+  const html=viewResch();
+  ok("條列式畫面上看得到 resch-quickrow", html.includes("resch-quickrow"));
+  ok("條列式畫面上看不到封面用的 aspect-ratio:9/16（文字為主，不看封面）", !html.includes("aspect-ratio:9/16"));
+}
+reschSetNewPickView("card");
+
 // ---- reschStatusClasses：底色依類型、急件加紅框（快速看出狀態）----
 {
   const biz=vid("A1"); biz.tags=["代理招商"]; biz.urgent=false;

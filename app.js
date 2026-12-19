@@ -12366,6 +12366,8 @@ function reschOpen(){
     tagFilter:new Set(), dateFilter:"all", filtersOpen:false,   // 關鍵字/排程狀態篩選預設收起來，不佔版面
     selected:new Set(), weekdays:new Set(), capacity: +((STATE.settings||{}).dailyTarget)||4,
     newCapacity:1,   // 「排新片」快選區自己的每日上限，預設 1，跟整體的 capacity 分開算
+    newPickView:"card",   // 排新片快選的顯示方式：card＝有封面（預設），list＝條列式（看不到封面）
+    guideOpen:false,   // 操作指南預設收起來，不佔版面，要看才展開
     draft:JSON.parse(JSON.stringify(orig)), orig };
   reschPlaceCore(pool.filter(v=>isRemake(v) && !RESCH.draft[v.id].scheduledDate));
 }
@@ -12374,6 +12376,8 @@ function reschSetRange(from,to){ if(!RESCH) return; if(from) RESCH.from=from; if
 function reschToggleTag(t){ if(!RESCH) return; if(RESCH.tagFilter.has(t)) RESCH.tagFilter.delete(t); else RESCH.tagFilter.add(t); render(); }
 function reschSetDateFilter(v){ if(!RESCH) return; RESCH.dateFilter=v; render(); }
 function reschToggleFiltersOpen(){ if(!RESCH) return; RESCH.filtersOpen=!RESCH.filtersOpen; render(); }
+function reschToggleGuide(){ if(!RESCH) return; RESCH.guideOpen=!RESCH.guideOpen; render(); }
+function reschSetNewPickView(v){ if(!RESCH) return; RESCH.newPickView=v; render(); }
 function reschToggleWd(n){ if(!RESCH) return; n=+n; if(RESCH.weekdays.has(n)) RESCH.weekdays.delete(n); else RESCH.weekdays.add(n); render(); }
 function reschSetCapacity(n){ if(!RESCH) return; RESCH.capacity=Math.max(1,+n||1); render(); }
 function reschToggleSel(id){ if(!RESCH) return; if(RESCH.selected.has(id)) RESCH.selected.delete(id); else RESCH.selected.add(id); render(); }
@@ -12715,16 +12719,32 @@ function viewResch(){
       ${inDay.map(reschCardHTML).join("")||'<div class="muted" style="font-size:11px;padding:6px 0">—</div>'}
     </div>`;
   }).join("");
+  const guideSteps=[
+    ["① 排新片快選","最快最常用的流程。點卡片上的 1~7（週一~週日），立刻排進最近的那一天；排過的卡片會消失，跑到下面看板。按太快可以「復原上一步」。"],
+    ["② 二創／批次操作設定","這裡是給「二創殼」跟「舊片」（標籤有「舊片」字樣的）用的。要篩特定關鍵字、看已排程/未上片，先按「篩選」展開再勾選。"],
+    ["③ 看板＋批次操作","先在看板上勾幾支影片（勾選框），再按上面的按鈕批次處理：分配到星期、拿掉排程、交換時間、隨機排。也可以直接拖拉卡片到別的日期。"],
+    ["④ 異動清單","所有改動都是草稿，這裡列出跟正式排程不一樣的地方。看過沒問題再按「套用到正式排程」，不滿意就「捨棄草稿異動」整個重來。"],
+  ];
   return `<h2>影片重排小工具<span class="muted" style="font-size:13px;font-weight:400">（草稿模式，按「套用」才會寫進正式排程）</span></h2>
   <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center;margin-top:-6px;margin-bottom:10px">
+    <button class="btn sec sm" onclick="reschToggleGuide()">${RESCH.guideOpen?'收起操作指南 ▲':'📖 操作指南（第一次用請點開） ▼'}</button>
     <span class="pill" style="font-size:10.5px;background:var(--trafficbg)">流量型</span>
     <span class="pill" style="font-size:10.5px;background:var(--salesbg)">代理招商</span>
     <span class="pill" style="font-size:10.5px;background:var(--pamperbg)">寵粉</span>
     <span class="pill" style="font-size:10.5px;border-left:3px solid var(--red)">急件</span>
     <span class="muted" style="font-size:11px">↑ 底色＝類型，紅色左框＝急件，可以同時出現</span>
   </div>
+  ${RESCH.guideOpen?`<div class="card" style="margin-bottom:10px">
+    ${guideSteps.map(([t,d])=>`<div style="margin-bottom:10px"><b style="font-size:13px">${t}</b><div class="muted" style="font-size:12.5px;margin-top:2px">${d}</div></div>`).join("")}
+  </div>`:""}
   <div class="card">
-    <b style="font-size:14px">排新片快選</b>
+    <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+      <b style="font-size:14px">排新片快選</b>
+      <div class="row" style="gap:4px">
+        <button class="btn ${RESCH.newPickView==='card'?'':'sec'} sm" onclick="reschSetNewPickView('card')">卡片式（有封面）</button>
+        <button class="btn ${RESCH.newPickView==='list'?'':'sec'} sm" onclick="reschSetNewPickView('list')">條列式（不看封面）</button>
+      </div>
+    </div>
     <div class="row" style="gap:8px;align-items:center;margin-top:6px">
       <label>新片每天上限（1~3）　<input type="number" min="1" max="3" style="width:60px" value="${RESCH.newCapacity}" onchange="reschSetNewCapacity(this.value)"></label>
       <button class="btn sec sm" onclick="reschFillRemainingNew()">補滿剩下的</button>
@@ -12737,7 +12757,14 @@ function viewResch(){
         return `<span class="pill" style="font-size:11px;background:var(--panel2);border:1px solid var(--line);${wk>0?'color:var(--red)':''}">${w}　${label}</span>`;
       }).join("")}
     </div>
-    <div id="resch_newpick_scroll" class="keepscroll row" style="gap:8px;flex-wrap:wrap;margin-top:10px;max-height:460px;overflow-y:auto;padding-right:4px">
+    ${RESCH.newPickView==='list' ? `<div id="resch_newpick_scroll" class="keepscroll" style="margin-top:10px;max-height:460px;overflow-y:auto">
+      ${newPickCandidates.map(v=>`<div class="resch-quickrow${reschStatusClasses(v)}" style="display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;margin-bottom:6px">
+        <span style="flex:1;min-width:0;font-size:12.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(reschTitle(v))}</span>
+        <div class="row" style="gap:4px;flex:none">
+          ${[1,2,3,4,5,6,7].map(n=>`<button class="btn sec sm" style="padding:0;font-size:13px;font-weight:700;min-width:28px;min-height:28px" onclick="reschQuickPick('${esc(jsEsc(v.id))}',${n})">${n}</button>`).join("")}
+        </div>
+      </div>`).join("") || '<span class="muted" style="font-size:12px">目前沒有還沒排日期的新片</span>'}
+    </div>` : `<div id="resch_newpick_scroll" class="keepscroll row" style="gap:8px;flex-wrap:wrap;margin-top:10px;max-height:460px;overflow-y:auto;padding-right:4px">
       ${newPickCandidates.map(v=>{
         const cv=hasCover(v) ? `<img src="${esc(coverUrl(v))}" alt="" loading="lazy" style="width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:6px 6px 0 0;display:block">`
                              : `<div style="width:100%;aspect-ratio:9/16;border-radius:6px 6px 0 0;background:var(--line);display:flex;align-items:center;justify-content:center;font-size:12px" class="muted">沒做封面</div>`;
@@ -12754,8 +12781,7 @@ function viewResch(){
             </div>
           </div>
         </div>`;
-      }).join("") || '<span class="muted" style="font-size:12px">目前沒有還沒排日期的新片</span>'}
-    </div>
+      }).join("") || '<span class="muted" style="font-size:12px">目前沒有還沒排日期的新片</span>'}</div>`}
   </div>
 
   <div class="card" style="margin-top:10px">

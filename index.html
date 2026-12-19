@@ -348,10 +348,10 @@
   .resch-card:active{cursor:grabbing}
   /* 底色快速辨識狀態：類型用底色（跟全站既有的流量/招商/寵粉配色一致），
      急件另外加紅色左框（跟待辦清單的 .urg 同一套），兩個可以同時出現。 */
-  .resch-card.resch-t-traffic,.resch-quickcard.resch-t-traffic{background:var(--trafficbg)}
-  .resch-card.resch-t-biz,.resch-quickcard.resch-t-biz{background:var(--salesbg)}
-  .resch-card.resch-t-sell,.resch-quickcard.resch-t-sell{background:var(--pamperbg)}
-  .resch-card.resch-urgent,.resch-quickcard.resch-urgent{border-left:4px solid var(--red)}
+  .resch-card.resch-t-traffic,.resch-quickcard.resch-t-traffic,.resch-quickrow.resch-t-traffic{background:var(--trafficbg)}
+  .resch-card.resch-t-biz,.resch-quickcard.resch-t-biz,.resch-quickrow.resch-t-biz{background:var(--salesbg)}
+  .resch-card.resch-t-sell,.resch-quickcard.resch-t-sell,.resch-quickrow.resch-t-sell{background:var(--pamperbg)}
+  .resch-card.resch-urgent,.resch-quickcard.resch-urgent,.resch-quickrow.resch-urgent{border-left:4px solid var(--red)}
   /* ===== 海外版（Intl）UI ===== */
   .ilib-card{display:flex;gap:16px;justify-content:space-between;align-items:flex-start;padding:16px 4px;border-bottom:1px solid var(--line)}
   .ilib-card:last-child{border-bottom:none}
@@ -1142,7 +1142,7 @@
   <button class="relogin" onclick="reLogin()">重新登入</button>
 </div>
 
-<script src="app.js?v=fe380aa8319b"></script>
-<script type="module" src="fb.js?v=fe380aa8319b"></script>
+<script src="app.js?v=fa0f41a419cd"></script>
+<script type="module" src="fb.js?v=fa0f41a419cd"></script>
 </body>
 </html>
