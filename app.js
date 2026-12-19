@@ -12383,6 +12383,22 @@ function reschNewCountOf(ds){
   if(!RESCH) return 0;
   return reschNewPool().filter(v=>RESCH.draft[v.id] && RESCH.draft[v.id].scheduledDate===ds).length;
 }
+// 這個星期幾目前排到第幾週了（給排的人即時看，選哪天比較空）：
+// 從範圍內第一個這個星期幾開始算，連續被排滿（新片上限）了幾週；
+// 回傳 0 代表最近那一次都還有空，不是 0 代表前面幾週都滿了，下一個空檔在「這個數字+1」週。
+function reschWeekdayProgress(wdNum){
+  if(!RESCH) return 0;
+  const map=[1,2,3,4,5,6,0];
+  const wd=map[(+wdNum)-1]; if(wd===undefined) return 0;
+  let d=RESCH.from, guard=0;
+  while(reschWd(d)!==wd && guard<7){ d=addDaysStr(d,1); guard++; }
+  let week=0, loops=0;
+  while(d<=RESCH.to && loops<60){
+    if(reschNewCountOf(d)<RESCH.newCapacity) break;
+    week++; d=addDaysStr(d,7); loops++;
+  }
+  return week;
+}
 // 點卡片上的 1~7（週一～週日）：立刻排進範圍內「這個星期幾」最近的一天；
 // 那天新片額滿了就自動捲到下一週同一天，一路找到有空額為止（先點的人先拿到比較近的日子）。
 function reschQuickPick(id, wdNum){
@@ -12397,8 +12413,40 @@ function reschQuickPick(id, wdNum){
     d=addDaysStr(d,7); guard++;
   }
   if(landed==null){ toast("這個星期幾在範圍內都排滿了",true); return; }
+  reschPushUndo(id);   // 按太快也能叫回來
   RESCH.draft[id]={scheduledDate:landed, publishTime:RESCH.draft[id].publishTime||reschTimeForSlot(landed)};
+  closeModal();
   render();
+}
+// 快選的「復原」：記住最近幾次點擊前的狀態，最多留 5 筆，按太快可以叫回來
+function reschPushUndo(id){
+  if(!RESCH) return;
+  if(!RESCH.undoStack) RESCH.undoStack=[];
+  RESCH.undoStack.push({ id, prev: Object.assign({}, RESCH.draft[id]) });
+  if(RESCH.undoStack.length>5) RESCH.undoStack.shift();
+}
+function reschUndoQuickPick(){
+  if(!RESCH || !RESCH.undoStack || !RESCH.undoStack.length){ toast("沒有可以復原的動作了",true); return; }
+  const last=RESCH.undoStack.pop();
+  RESCH.draft[last.id]=last.prev;
+  toast(`已復原「${esc(vidTitle(vid(last.id)))}」`);
+  render();
+}
+// 卡片太長的片名／要看文案：點卡片本身打開大圖＋完整片名＋文案，裡面一樣可以點 1~7
+function reschOpenPickDetail(id){
+  const v=vid(id); if(!v) return;
+  const cv=hasCover(v) ? `<img src="${esc(coverUrl(v))}" alt="" style="width:100%;max-height:260px;object-fit:cover;border-radius:8px">`
+                       : `<div style="width:100%;height:180px;border-radius:8px;background:var(--line);display:flex;align-items:center;justify-content:center;font-size:36px" class="muted">🎬</div>`;
+  document.getElementById("modalRoot").innerHTML=`<div class="modal" onclick="modalBackdrop(event)"><div class="box" onclick="event.stopPropagation()">
+    ${cv}
+    <h3 style="margin-top:10px">${esc(vidTitle(v))}</h3>
+    ${v.videoCopy?`<p style="font-size:13px;white-space:pre-wrap">${esc(v.videoCopy)}</p>`:'<p class="muted" style="font-size:13px">（沒有文案）</p>'}
+    <div class="muted" style="font-size:12px;margin-top:6px">點星期幾就排進去：</div>
+    <div class="row" style="gap:4px;flex-wrap:wrap;margin-top:6px">
+      ${[1,2,3,4,5,6,7].map(n=>`<button class="btn sec sm" onclick="reschQuickPick('${esc(jsEsc(id))}',${n})">${n}</button>`).join("")}
+    </div>
+    <div class="row" style="margin-top:14px"><button class="btn sec sm" onclick="closeModal()">關閉</button></div>
+  </div></div>`;
 }
 // 補滿：還沒被快選點過的新片，已拍完的優先，從範圍內最近的空檔往遠排
 function reschFillRemainingNew(){
@@ -12674,17 +12722,29 @@ function viewResch(){
     <div class="row" style="gap:8px;align-items:center;margin-top:6px">
       <label>新片每天上限　<input type="number" min="1" style="width:60px" value="${RESCH.newCapacity}" onchange="reschSetNewCapacity(this.value)"></label>
       <button class="btn sec sm" onclick="reschFillRemainingNew()">把剩下還沒點的新片補滿（已拍完優先，近到遠）</button>
+      <button class="btn sec sm" onclick="reschUndoQuickPick()">↩ 復原上一步（按太快可以叫回來）</button>
     </div>
-    <div class="muted" style="font-size:11.5px;margin-top:4px">每張卡點 1~7＝週一~週日，立刻排進最近的那一天；額滿了自動跳下週同一天。還沒排的有 ${newPickCandidates.length} 支，這一區可以往下捲，不用分頁。</div>
+    <div class="muted" style="font-size:11.5px;margin-top:4px">每張卡點 1~7＝週一~週日，立刻排進最近的那一天（那張卡就會從這裡消失，跑到下面看板）；額滿了自動跳下週同一天。片名太長可以點卡片看大圖、完整片名、文案。還沒排的有 ${newPickCandidates.length} 支，這一區可以往下捲，不用分頁。</div>
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:8px">
+      ${["週一","週二","週三","週四","週五","週六","週日"].map((w,i)=>{
+        const wk=reschWeekdayProgress(i+1);
+        const label=wk>0 ? `已排到第 ${wk} 週` : "還有空";
+        return `<span class="pill" style="font-size:11px;background:var(--panel2);border:1px solid var(--line);${wk>0?'color:var(--red)':''}">${w}　${label}</span>`;
+      }).join("")}
+    </div>
     <div id="resch_newpick_scroll" class="keepscroll row" style="gap:8px;flex-wrap:wrap;margin-top:10px;max-height:360px;overflow-y:auto;padding-right:4px">
       ${newPickCandidates.map(v=>{
         const cv=hasCover(v) ? `<img src="${esc(coverUrl(v))}" alt="" loading="lazy" style="width:100%;height:72px;object-fit:cover;border-radius:6px 6px 0 0">`
                              : `<div style="width:100%;height:72px;border-radius:6px 6px 0 0;background:var(--line);display:flex;align-items:center;justify-content:center;font-size:20px" class="muted">🎬</div>`;
         return `<div style="width:120px;border:1px solid var(--line);border-radius:6px;overflow:hidden;flex:none">
-          ${cv}
-          <div style="padding:5px">
-            <div style="font-size:11.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(vidTitle(v))}">${esc(vidTitle(v))}</div>
-            <div class="row" style="gap:2px;margin-top:4px;flex-wrap:wrap">
+          <div style="cursor:pointer" onclick="reschOpenPickDetail('${esc(jsEsc(v.id))}')" title="點看大圖、完整片名、文案">
+            ${cv}
+            <div style="padding:5px 5px 0">
+              <div style="font-size:11.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(vidTitle(v))}</div>
+            </div>
+          </div>
+          <div style="padding:4px 5px 5px">
+            <div class="row" style="gap:2px;flex-wrap:wrap">
               ${[1,2,3,4,5,6,7].map(n=>`<button class="btn sec sm" style="padding:1px 5px;font-size:10.5px;min-width:18px" onclick="reschQuickPick('${esc(jsEsc(v.id))}',${n})">${n}</button>`).join("")}
             </div>
           </div>

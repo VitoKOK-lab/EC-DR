@@ -228,6 +228,47 @@ reschQuickPick("A5", 1);
   ok("剛好差 7 天（下一週）", addDaysStr(d1,7)===d5);
 }
 
+// ---- reschWeekdayProgress：給排的人看「這個星期幾排到第幾週了」----
+reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
+RESCH.newCapacity=1;
+RESCH.from=T0; RESCH.to=addDaysStr(T0,20);
+ok("還沒點任何一支時，週一是 0（還有空）", reschWeekdayProgress(1)===0);
+reschQuickPick("A1", 1);
+ok("週一排了一支（上限1）之後，最近那週滿了，進度變成 1", reschWeekdayProgress(1)===1);
+reschQuickPick("A5", 1);
+ok("再排一支到週一（跳下週），進度變成 2", reschWeekdayProgress(1)===2);
+ok("沒動過的週二還是 0（還有空）", reschWeekdayProgress(2)===0);
+
+// ---- reschUndoQuickPick：按太快可以復原快選的上一步 ----
+reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
+RESCH.newCapacity=1;
+reschQuickPick("A1", 1);
+{
+  const before=RESCH.draft.A1.scheduledDate;
+  ok("快選之後有排到日期", !!before);
+  reschUndoQuickPick();
+  ok("復原之後 A1 變回沒排日期（跟 reschDiscard 之後一樣）", RESCH.draft.A1.scheduledDate===null);
+}
+ok("沒有可復原的動作時會擋下來", (()=>{ TOASTS=[]; reschUndoQuickPick(); return TOASTS.some(t=>t.includes("沒有可以復原")); })());
+// 連點兩次，復原兩次要能各自疊回去（不是只記一次）
+reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
+RESCH.newCapacity=1;
+reschQuickPick("A1", 1);
+reschQuickPick("A5", 1);
+reschUndoQuickPick();
+ok("先復原的是最後一次點的 A5", RESCH.draft.A5.scheduledDate===null && !!RESCH.draft.A1.scheduledDate);
+reschUndoQuickPick();
+ok("再復原一次，A1 也變回沒排日期", RESCH.draft.A1.scheduledDate===null);
+
+// ---- reschOpenPickDetail：點卡片打開大圖/完整片名/文案，裡面一樣能快選 ----
+reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
+reschOpenPickDetail("A1");
+ok("打開了詳情視窗（看得到片名）", modalHTML.includes("片A1"));
+RESCH.newCapacity=1;
+reschQuickPick("A1", 2); // 詳情視窗裡點的星期幾一樣要真的排進去
+ok("詳情視窗裡點星期幾，一樣真的排進草稿", !!RESCH.draft.A1.scheduledDate && reschWd(RESCH.draft.A1.scheduledDate)===2);
+ok("排完之後詳情視窗自動關閉", modalHTML==="");
+
 // ---- reschFillRemainingNew：已拍優先，從近到遠排空檔 ----
 reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
 RESCH.newCapacity=1;
