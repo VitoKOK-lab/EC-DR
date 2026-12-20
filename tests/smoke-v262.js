@@ -553,6 +553,38 @@ RESCH.draft.A1={scheduledDate:futureDate, publishTime:"09:00"};
     ok("畫完再改草稿，reschCountOn 拿到的是新數字", reschCountOn(d)===2);
     reschDiscard();
   }
+  // ---- 點卡片「換日期」跳出一週七天選單（手機不用拖拉也能換日期）----
+  {
+    reschDiscard(); RESCH.week=0;
+    let modal=""; const root={ set innerHTML(v){ modal=v; }, get innerHTML(){ return modal; } };
+    const keepDoc=global.document; global.document=Object.assign({}, keepDoc||{}, { getElementById:(i)=> i==="modalRoot" ? root : (keepDoc&&keepDoc.getElementById?keepDoc.getElementById(i):null) });
+    const keepClose=typeof closeModal==="function"?closeModal:null; closeModal=function(){ modal=""; };
+    ok("每張看板卡片上都有「換日期」按鈕", reschCardHTML(vid("A1")).includes("reschOpenMove('A1')"));
+    const d3=addDaysStr(RESCH.from,3), d10=addDaysStr(RESCH.from,10);
+    RESCH.draft["A1"]={scheduledDate:d10,publishTime:"05:00"};
+    reschOpenMove("A1");
+    ok("選單預設打開它現在那一週", modal.includes(`reschMoveTo('A1','${d10}')`) && modal.includes("現在在這天"));
+    ok("選單一次列 7 天", (modal.match(/<button type="button" class="resch-mvday/g)||[]).length===7);
+    reschOpenMove("A1",0);
+    const pastBtn=(modal.match(/<button type="button" class="resch-mvday[^>]*>/g)||[]).filter(b=>b.includes("disabled")).length;
+    ok("第 0 週裡今天以前的日子不能點（disabled）", pastBtn===((reschWd(RESCH.from)+6)%7));
+    reschMoveTo("A1", d3);
+    ok("點某一天：換過去、選單關掉", RESCH.draft["A1"].scheduledDate===d3 && modal==="");
+    reschMoveTo("A1", addDaysStr(RESCH.from,-1));
+    ok("硬塞今天以前的日子：不動", RESCH.draft["A1"].scheduledDate===d3);
+    // 那天滿了：不直接塞，改跳「對換／多排一支」
+    const keepCap=RESCH.capacity; RESCH.capacity=1;
+    RESCH.draft["A5"]={scheduledDate:d10,publishTime:"05:00"};
+    reschMoveTo("A1", d10);
+    ok("目標那天已滿：不直接塞進去，跳出對換／多排的視窗", RESCH.draft["A1"].scheduledDate===d3 && modal.includes("reschSwapWith('A1','A5')"));
+    RESCH.capacity=keepCap; modal="";
+    reschMoveTo("A1","");
+    ok("選「拿掉排程」：退回待排", !RESCH.draft["A1"].scheduledDate);
+    reschOpenMove("A1");
+    ok("還沒排的片：選單裡沒有「拿掉排程」", !modal.includes("拿掉排程"));
+    global.document=keepDoc; if(keepClose) closeModal=keepClose;
+    reschDiscard();
+  }
   // 快選按鈕的字：老闆指定「1 2 3 4 5 六 日」，第 6、7 顆要寫國字、點下去還是對應週六、週日
   {
     const h=reschWdBtnsHTML("A1");
