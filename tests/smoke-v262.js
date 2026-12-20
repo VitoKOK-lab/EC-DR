@@ -523,6 +523,36 @@ RESCH.draft.A1={scheduledDate:futureDate, publishTime:"09:00"};
     STATE.videos=STATE.videos.filter(v=>!["P1","P2","P3"].includes(v.id));
     RESCH=null; viewResch(); reschDiscard();
   }
+  // ---- 重構後的共用函式 ----
+  {
+    reschDiscard();
+    // 「播出了沒」只有一個判斷
+    ok("reschIsAired：已上片＝播出", reschIsAired({stage:"已上片"})===true);
+    ok("reschIsAired：排程日已過＝播出", reschIsAired({stage:"已完成", scheduledDate:addDaysStr(today,-1)})===true);
+    ok("reschIsAired：已完成＋published、排在今天或未來＝還沒播", reschIsAired({stage:"已完成", published:true, scheduledDate:today})===false && reschIsAired({stage:"已完成", published:true})===false);
+    // 某天排了幾支
+    const d=addDaysStr(RESCH.from,4);
+    RESCH.draft["A1"]={scheduledDate:d,publishTime:"05:00"}; RESCH.draft["A5"]={scheduledDate:d,publishTime:"06:00"};
+    ok("reschCountOn 算出那天 2 支", reschCountOn(d)===2);
+    ok("reschCountOn 帶 exceptId 不把自己算進去", reschCountOn(d,"A1")===1 && reschCountOn(d,"A7")===2);
+    // 放進某天：沒滿直接放、滿了不放（改成跳視窗問）
+    const keepCap=RESCH.capacity; RESCH.capacity=2;
+    reschPlaceOrAsk("A7", d);
+    ok("那天已滿：reschPlaceOrAsk 不會直接塞進去", RESCH.draft["A7"].scheduledDate!==d);
+    RESCH.capacity=3; reschPlaceOrAsk("A7", d);
+    ok("那天還有空：reschPlaceOrAsk 直接放進去", RESCH.draft["A7"].scheduledDate===d);
+    RESCH.capacity=keepCap;
+    // 每畫一次畫面，整份影片清單只篩一次（原本 40 次）
+    const keepShot=vidShot; let shots=0; vidShot=function(v){ shots++; return keepShot(v); };
+    viewResch();
+    ok("畫一次影片重排，影片清單只完整掃一次", shots>0 && shots<=STATE.videos.length);
+    vidShot=keepShot;
+    // 畫完之後不能留著舊答案：改了草稿，再問要是新的
+    ok("畫面畫完後暫存就清掉（RESCH_MEMO 回到 null）", RESCH_MEMO===null);
+    RESCH.draft["A7"]={scheduledDate:null,publishTime:""};
+    ok("畫完再改草稿，reschCountOn 拿到的是新數字", reschCountOn(d)===2);
+    reschDiscard();
+  }
   // 快選按鈕的字：老闆指定「1 2 3 4 5 六 日」，第 6、7 顆要寫國字、點下去還是對應週六、週日
   {
     const h=reschWdBtnsHTML("A1");
