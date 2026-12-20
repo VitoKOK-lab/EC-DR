@@ -12329,9 +12329,33 @@ function reschStatusClasses(v){
 // 工具管的範圍：台灣源片（中文、一創）＋二創殼、還沒真的上片
 // （已經上片的就不用再「重排」了，那是已經發生過的事），而且一定要「已經拍完」——
 // 老闆：「未拍的不要進來」，毛片都還沒有，排日期沒有意義，也容易跟真正能上片的片搞混。
+// ⚠️ 排程日期已經過去的片＝已經播出，一律不進來。
+//    實際上片後沒有人會回來把 stage 改成「已上片」（大多停在「已完成」），只看 stage 的話，
+//    歷年播過的幾百支全部會被當成「還沒上片的新片」（正式資料曾經算出 886 支），
+//    按「全部拿掉」再套用就會把歷史排程整個清空。所以用「排的日期 < 今天」當已播出的判斷。
+// 「這支片播出了沒」全工具只有這一個判斷（進不進池子、套用時跳不跳過都問它）：
+//   階段是「已上片」，或正式排程的日期已經過去。
+// ⚠️ 不能用 isPublished()、也不能看 v.published：剪完按「完成」時系統會同時寫
+//    stage:"已完成" + published:true，那只是「成品好了」。認了它，排在未來的片幾乎全部會被當成已播。
+function reschIsAired(v){ return !!(v && (v.stage==="已上片" || (v.scheduledDate && v.scheduledDate<today))); }
+// 畫一次畫面會問很多次「池子裡有誰」「某天排了幾支」，答案在同一次畫面裡不會變——
+// 用 reschWithMemo 包住畫面，裡面每個問題只算一次；沒包（按鈕動作、測試直接呼叫）就每次現算。
+let RESCH_MEMO=null;
+function reschMemo(key, fn){ if(!RESCH_MEMO) return fn(); return (key in RESCH_MEMO) ? RESCH_MEMO[key] : (RESCH_MEMO[key]=fn()); }
+function reschWithMemo(fn){ const outer=RESCH_MEMO; RESCH_MEMO=outer||{}; try{ return fn(); } finally{ RESCH_MEMO=outer; } }
 function reschPool(){
-  return (STATE.videos||[]).filter(v=> v && !v.deleted && v.stage!=="已上片" && vidShot(v)
-    && ((isSourceVid(v) && zoneOfVideo(v)==="tw") || isRemake(v)));
+  return reschMemo("pool", ()=>(STATE.videos||[]).filter(v=> v && !v.deleted && !reschIsAired(v) && vidShot(v)
+    && ((isSourceVid(v) && zoneOfVideo(v)==="tw") || isRemake(v))));
+}
+// 快選的 1~7（週一…週日）對到 Date.getDay() 的 0~6（日…六）
+const RESCH_WD_MAP=[1,2,3,4,5,6,0];
+// 草稿裡某一天排了幾支（全部影片合計）；exceptId＝不把這一支自己算進去（拖拉時用）
+function reschDayCounts(){ return reschMemo("dayCounts", ()=>{ const m={}; Object.values(RESCH.draft).forEach(x=>{ if(x.scheduledDate) m[x.scheduledDate]=(m[x.scheduledDate]||0)+1; }); return m; }); }
+function reschCountOn(ds, exceptId){
+  if(!RESCH || !ds) return 0;
+  let n=reschDayCounts()[ds]||0;
+  if(exceptId && RESCH.draft[exceptId] && RESCH.draft[exceptId].scheduledDate===ds) n--;
+  return n;
 }
 function addDaysStr(ds, n){ const d=new Date(ds+"T00:00:00"); d.setDate(d.getDate()+n); return d.toISOString().slice(0,10); }
 function reschDateRange(from, to){ const out=[]; let d=from, guard=0;
@@ -12342,7 +12366,7 @@ function reschWd(ds){ return new Date(ds+"T00:00:00").getDay(); }   // 0=日...6
 const RESCH_TIME_SLOTS=["05:00","06:00","07:00"];
 function reschTimeForSlot(ds){
   if(!RESCH) return "";
-  const n=Object.values(RESCH.draft).filter(x=>x.scheduledDate===ds).length;
+  const n=reschCountOn(ds);
   return RESCH_TIME_SLOTS[n % RESCH_TIME_SLOTS.length];
 }
 
@@ -12430,22 +12454,22 @@ function reschRestoreCleared(){
 }
 function reschIsOldRecycled(v){ return videoTagsOf(v).some(t=>String(t||"").includes("舊片")); }
 function reschSetNewCapacity(n){ if(!RESCH) return; RESCH.newCapacity=Math.min(3,Math.max(1,+n||1)); render(); }
-function reschNewPool(){ return reschPool().filter(v=>!isRemake(v) && !reschIsOldRecycled(v)); }
+function reschNewPool(){ return reschMemo("newPool", ()=>reschPool().filter(v=>!isRemake(v) && !reschIsOldRecycled(v))); }
 function reschNewCandidates(){
   if(!RESCH) return [];
   return reschNewPool().filter(v=>!RESCH.draft[v.id].scheduledDate);
 }
 function reschNewCountOf(ds){
   if(!RESCH) return 0;
-  return reschNewPool().filter(v=>RESCH.draft[v.id] && RESCH.draft[v.id].scheduledDate===ds).length;
+  const m=reschMemo("newDayCounts", ()=>{ const c={}; reschNewPool().forEach(v=>{ const d=(RESCH.draft[v.id]||{}).scheduledDate; if(d) c[d]=(c[d]||0)+1; }); return c; });
+  return m[ds]||0;
 }
 // 這個星期幾目前排到第幾週了（給排的人即時看，選哪天比較空）：
 // 從範圍內第一個這個星期幾開始算，連續被排滿（新片上限）了幾週；
 // 回傳 0 代表最近那一次都還有空，不是 0 代表前面幾週都滿了，下一個空檔在「這個數字+1」週。
 function reschWeekdayProgress(wdNum){
   if(!RESCH) return 0;
-  const map=[1,2,3,4,5,6,0];
-  const wd=map[(+wdNum)-1]; if(wd===undefined) return 0;
+  const wd=RESCH_WD_MAP[(+wdNum)-1]; if(wd===undefined) return 0;
   let d=RESCH.from, guard=0;
   while(reschWd(d)!==wd && guard<7){ d=addDaysStr(d,1); guard++; }
   let week=0, loops=0;
@@ -12459,8 +12483,7 @@ function reschWeekdayProgress(wdNum){
 // 那天新片額滿了就自動捲到下一週同一天，一路找到有空額為止（先點的人先拿到比較近的日子）。
 function reschQuickPick(id, wdNum){
   if(!RESCH || !RESCH.draft[id]) return;
-  const map=[1,2,3,4,5,6,0];   // 1=週一...7=週日
-  const wd=map[(+wdNum)-1]; if(wd===undefined) return;
+  const wd=RESCH_WD_MAP[(+wdNum)-1]; if(wd===undefined) return;
   let d=RESCH.from, guard=0;
   while(reschWd(d)!==wd && guard<7){ d=addDaysStr(d,1); guard++; }
   let landed=null; guard=0;
@@ -12508,7 +12531,7 @@ function reschOpenPickDetail(id){
 // 老闆：「二創的不要放在一起，多一頁來做」，兩頁各自只看自己那一半。
 function reschFilteredPool(scope){
   if(!RESCH) return [];
-  return reschPool().filter(v=>{
+  return reschMemo("filtered:"+(scope||""), ()=>reschPool().filter(v=>{
     if(scope==="remake" && !isRemake(v)) return false;
     if(scope==="new" && isRemake(v)) return false;
     if(RESCH.tagFilter.size && !videoTagsOf(v).some(t=>RESCH.tagFilter.has(t))) return false;
@@ -12516,7 +12539,7 @@ function reschFilteredPool(scope){
     if(RESCH.dateFilter==="scheduled" && !d) return false;
     if(RESCH.dateFilter==="unscheduled" && d) return false;
     return true;
-  });
+  }));
 }
 function reschSelectAllFiltered(scope){ if(!RESCH) return; reschFilteredPool(scope).forEach(v=>RESCH.selected.add(v.id)); render(); }
 // 單支拖拉／點選改日期（看板上一格一格放）。清空日期（ds 空字串/null）不受上限限制。
@@ -12530,10 +12553,12 @@ function reschDrop(e, ds){
   e.preventDefault();
   const id=e.dataTransfer.getData("text/plain"); if(!id || !RESCH || !RESCH.draft[id]) return;
   if(!ds){ reschSetDate(id, ds); return; }   // 拖回「未排日期」欄，一定放得進去
-  const already=RESCH.draft[id].scheduledDate===ds;
-  const count=Object.values(RESCH.draft).filter(x=>x.scheduledDate===ds).length - (already?1:0);
-  if(already || count<RESCH.capacity){ reschSetDate(id, ds); return; }
-  reschOpenDropConflict(id, ds);
+  if(RESCH.draft[id].scheduledDate===ds){ reschSetDate(id, ds); return; }   // 放回原本那天
+  reschPlaceOrAsk(id, ds);
+}
+// 把一支片放到某一天：那天（不算它自己）還沒到上限就直接放，滿了就問「對換」還是「多排一支」
+function reschPlaceOrAsk(id, ds){
+  if(reschCountOn(ds, id)<RESCH.capacity) reschSetDate(id, ds); else reschOpenDropConflict(id, ds);
 }
 // 已經到上限時的選擇視窗：對換 or 多排一支
 function reschOpenDropConflict(id, ds){
@@ -12574,7 +12599,7 @@ function reschAssignToWeekdays(){
   if(!RESCH.weekdays.size){ toast("先勾要排的星期幾",true); return; }
   const days=reschDateRange(RESCH.from, RESCH.to).filter(d=>RESCH.weekdays.has(reschWd(d)));
   if(!days.length){ toast("這個日期範圍裡沒有符合勾選星期的日子",true); return; }
-  const countOf=(d)=>Object.values(RESCH.draft).filter(x=>x.scheduledDate===d).length;
+  const countOf=reschCountOn;
   let di=0, placed=0;
   for(const id of ids){
     let tries=0, landed=null;
@@ -12606,7 +12631,7 @@ function reschRandomizeSelected(){
   const ids=Array.from(RESCH.selected).filter(id=>!RESCH.draft[id].scheduledDate);
   if(!ids.length){ toast("選取的裡面沒有還沒排日期的影片",true); return; }
   const days=reschDateRange(RESCH.from, RESCH.to);
-  const countOf=(d)=>Object.values(RESCH.draft).filter(x=>x.scheduledDate===d).length;
+  const countOf=reschCountOn;
   const shuffled=ids.slice().sort(()=>Math.random()-0.5);
   let placed=0;
   for(const id of shuffled){
@@ -12631,7 +12656,7 @@ function reschPlaceCore(candidates){
   const order=[]; let more=true;
   while(more){ more=false; for(const t of Object.keys(byType)){ const arr=byType[t]; if(arr.length){ order.push(arr.shift()); more=true; } } }
   const days=reschDateRange(RESCH.from, RESCH.to);
-  const countOf=(d)=>Object.values(RESCH.draft).filter(x=>x.scheduledDate===d).length;
+  const countOf=reschCountOn;
   let placed=0;
   for(const v of order){
     const open=days.filter(d=>countOf(d)<RESCH.capacity);
@@ -12666,10 +12691,7 @@ function reschDiscard(scope){
 // 自己決定要不要重排）。
 function reschIsExpired(d){
   const v=vid(d.id);
-  // ⚠️ 只能認 stage==="已上片"（跟 reschPool() 同一把尺）。不能用 isPublished()、也不能看 v.published：
-  //    剪完按「完成」時系統會同時寫 stage:"已完成" + published:true，那只是「成品好了」不是「播出了」。
-  //    真實資料：排在未來的 67 支裡有 61 支 published===true——認了它，套用時會幾乎全部被跳過不送。
-  if(!v || v.stage==="已上片") return true;   // 這段期間已經上片了
+  if(!v || reschIsAired(v)) return true;   // 這段期間已經播出了（判斷規則見 reschIsAired）
   if(d.after.scheduledDate && d.after.scheduledDate<today) return true;   // 排的日期已經過去了
   return false;
 }
@@ -12726,8 +12748,7 @@ function reschDropShift(e, delta){
   if(!cur){ toast("還沒排日期的片，請直接拖到某一天",true); return; }
   const ds=addDaysStr(cur, delta);
   if(ds<RESCH.from || ds>RESCH.to){ toast("超出可以排的範圍了",true); return; }
-  const count=Object.values(RESCH.draft).filter(x=>x.scheduledDate===ds).length;
-  if(count<RESCH.capacity) reschSetDate(id, ds); else reschOpenDropConflict(id, ds);
+  reschPlaceOrAsk(id, ds);
 }
 function reschCardHTML(v){
   const id=v.id, sel=RESCH.selected.has(id);
@@ -12751,57 +12772,52 @@ function reschCardHTML(v){
 // 「捨棄／套用」做成黏在畫面底部的一條，排到哪裡都按得到，不用捲到最下面找。
 function reschBoardSectionsHTML(scope){
   const filtered=reschFilteredPool(scope);
-  const allTags=Array.from(new Set((STATE.videos||[]).flatMap(v=>videoTagsOf(v)))).sort();
-  const countOf=(d)=>Object.values(RESCH.draft).filter(x=>x.scheduledDate===d).length;
   const unsched=filtered.filter(v=>!(RESCH.draft[v.id]||{}).scheduledDate);
   const selN=filtered.filter(v=>RESCH.selected.has(v.id)).length;
-  const today=todayTW();
-  const nWeeks=reschWeekCount(), wk=Math.max(0,Math.min(nWeeks-1,RESCH.week||0));
-  const mon=reschWeekMonday(wk);
-  const weekDays=[0,1,2,3,4,5,6].map(i=>addDaysStr(mon,i));
-  const md=(d)=>(+d.slice(5,7))+"/"+(+d.slice(8,10));
-  const weekTotal=(k)=>{ const m=reschWeekMonday(k), e=addDaysStr(m,6); return filtered.filter(v=>{ const x=(RESCH.draft[v.id]||{}).scheduledDate; return x && x>=m && x<=e; }).length; };
-  const cols=weekDays.map((d,i)=>{
-    const out = d<RESCH.from || d>RESCH.to;   // 已經過去、或超出範圍的日子：看得到但不能排
-    const inDay=filtered.filter(v=>(RESCH.draft[v.id]||{}).scheduledDate===d);
-    const n=countOf(d), full=n>=RESCH.capacity;
-    return `<div id="resch_col_${scope}_${d}" class="resch-col keepscroll${i>=5?' we':''}${d===today?' today':''}${out?' out':''}" ${out?'':`ondragover="event.preventDefault()" ondrop="reschDrop(event,'${d}')"`}>
-      <div class="resch-colhd ${full&&!out?'full':''}"><span>週${"一二三四五六日"[i]} <i>${md(d)}</i></span><span class="resch-colcnt">${out?'已過':`${n}/${RESCH.capacity}${full?' 滿':''}`}</span></div>
-      ${inDay.map(reschCardHTML).join("")||`<div class="resch-empty muted">${out?'':'空'}</div>`}
-    </div>`;
-  }).join("");
   const filterOn = RESCH.tagFilter.size>0 || RESCH.dateFilter!=='all';
-  const diff=reschDiff(scope);
   return `<div class="card">
-    <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-      <b style="font-size:14px">看板＋批次多選排<span class="muted" style="font-size:12px;font-weight:400">　共 ${filtered.length} 支，${unsched.length} 支還沒排</span></b>
-      <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center">
-        <label class="muted" style="font-size:12px">每天上限 <input type="number" min="1" style="width:58px" value="${RESCH.capacity}" onchange="reschSetCapacity(this.value)"></label>
+    <div class="resch-hd">
+      <b class="resch-hdt">看板＋批次多選排<span class="resch-hds muted">　共 ${filtered.length} 支，${unsched.length} 支還沒排</span></b>
+      <div class="resch-tools">
+        <label class="resch-lbl muted">每天上限 <input type="number" min="1" style="width:58px" value="${RESCH.capacity}" onchange="reschSetCapacity(this.value)"></label>
         <button class="btn ${filterOn?'':'sec'} sm" aria-expanded="${RESCH.filtersOpen?'true':'false'}" onclick="reschToggleFiltersOpen()">篩選${filterOn?'（使用中）':''} ${RESCH.filtersOpen?'▲':'▼'}</button>
         <button class="btn sec sm" onclick="reschReload()" title="丟掉草稿，重新抓正式排程">重新載入</button>
       </div>
     </div>
-    ${RESCH.filtersOpen?`<div class="resch-filters">
+    ${RESCH.filtersOpen?reschFiltersHTML():""}
+    ${reschBatchHTML(scope, selN)}
+    ${reschWeekHTML(scope, filtered, unsched)}
+  </div>
+
+  ${reschApplyBarHTML(scope)}`;
+}
+// 篩選（展開時才畫）：排程狀態／關鍵字／範圍
+function reschFiltersHTML(){
+  const allTags=Array.from(new Set((STATE.videos||[]).flatMap(v=>videoTagsOf(v)))).sort();
+  return `<div class="resch-filters">
       <div>
-        <div class="muted" style="font-size:12px;margin-bottom:4px">排程狀態</div>
-        <div class="row" style="gap:4px;flex-wrap:wrap">
+        <div class="resch-flbl muted">排程狀態</div>
+        <div class="resch-chips">
           <button class="btn ${RESCH.dateFilter==='all'?'':'sec'} sm" onclick="reschSetDateFilter('all')">全部</button>
           <button class="btn ${RESCH.dateFilter==='scheduled'?'':'sec'} sm" onclick="reschSetDateFilter('scheduled')">已排程</button>
           <button class="btn ${RESCH.dateFilter==='unscheduled'?'':'sec'} sm" onclick="reschSetDateFilter('unscheduled')">未上片（草稿裡還沒排）</button>
         </div>
       </div>
       <div>
-        <div class="muted" style="font-size:12px;margin-bottom:4px">關鍵字／標籤</div>
-        <div class="row" style="gap:4px;flex-wrap:wrap">${allTags.map(t=>
+        <div class="resch-flbl muted">關鍵字／標籤</div>
+        <div class="resch-chips">${allTags.map(t=>
           `<button class="btn ${RESCH.tagFilter.has(t)?'':'sec'} sm" style="padding:3px 9px;font-size:11px" onclick="reschToggleTag('${esc(jsEsc(t))}')">${esc(dataLabel(t))}</button>`).join("")||'<span class="muted" style="font-size:12px">（沒有標籤資料）</span>'}</div>
       </div>
       <div>
-        <div class="muted" style="font-size:12px;margin-bottom:4px">範圍（預設 90 天，一般不用改）</div>
+        <div class="resch-flbl muted">範圍（預設 90 天，一般不用改）</div>
         <label><input type="date" value="${RESCH.from}" onchange="reschSetRange(this.value,null)"> ～ <input type="date" value="${RESCH.to}" onchange="reschSetRange(null,this.value)"></label>
       </div>
-    </div>`:""}
-    <div class="resch-batch${selN?' on':''}">
-      <div class="row" style="gap:6px;align-items:center;flex-wrap:wrap">
+    </div>`;
+}
+// 批次列：有勾選時亮起來；沒勾選時動作按鈕停用
+function reschBatchHTML(scope, selN){
+  return `<div class="resch-batch${selN?' on':''}">
+      <div class="resch-tools">
         <b style="font-size:13px">${selN?`已選 ${selN} 支`:'先勾影片，再按這裡的動作'}</b>
         <button class="btn sec sm" onclick="reschSelectAllFiltered('${scope}')">全選</button>
         <button class="btn sec sm" ${selN?'':'disabled'} onclick="reschClearSel('${scope}')">清除選取</button>
@@ -12815,8 +12831,28 @@ function reschBoardSectionsHTML(scope){
         <button class="btn sec sm" ${selN?'':'disabled'} onclick="reschSwapTwo()">兩支交換</button>
         <button class="btn sec sm" ${selN?'':'disabled'} title="退回「未排日期」那一欄" onclick="reschUnschedule()">拿掉排程</button>
       </div>
-    </div>
-    <div class="resch-wk">
+    </div>`;
+}
+// 一週看板：左邊待排、右邊這一週七天
+function reschWeekHTML(scope, filtered, unsched){
+  const today=todayTW();
+  const nWeeks=reschWeekCount(), wk=Math.max(0,Math.min(nWeeks-1,RESCH.week||0));
+  const mon=reschWeekMonday(wk);
+  const weekDays=[0,1,2,3,4,5,6].map(i=>addDaysStr(mon,i));
+  const md=(d)=>(+d.slice(5,7))+"/"+(+d.slice(8,10));
+  // 一次把 filtered 依日期分好，七欄跟「每週幾支」都從這裡拿，不用每欄各掃一次
+  const byDate={}; filtered.forEach(v=>{ const d=(RESCH.draft[v.id]||{}).scheduledDate; if(d) (byDate[d]=byDate[d]||[]).push(v); });
+  const weekTotal=(k)=>{ const m=reschWeekMonday(k); let n=0; for(let i=0;i<7;i++) n+=(byDate[addDaysStr(m,i)]||[]).length; return n; };
+  const cols=weekDays.map((d,i)=>{
+    const out = d<RESCH.from || d>RESCH.to;   // 已經過去、或超出範圍的日子：看得到但不能排
+    const inDay=byDate[d]||[];
+    const n=reschCountOn(d), full=n>=RESCH.capacity;
+    return `<div id="resch_col_${scope}_${d}" class="resch-col keepscroll${i>=5?' we':''}${d===today?' today':''}${out?' out':''}" ${out?'':`ondragover="event.preventDefault()" ondrop="reschDrop(event,'${d}')"`}>
+      <div class="resch-colhd ${full&&!out?'full':''}"><span>週${"一二三四五六日"[i]} <i>${md(d)}</i></span><span class="resch-colcnt">${out?'已過':`${n}/${RESCH.capacity}${full?' 滿':''}`}</span></div>
+      ${inDay.map(reschCardHTML).join("")||`<div class="resch-empty muted">${out?'':'空'}</div>`}
+    </div>`;
+  }).join("");
+  return `<div class="resch-wk">
       <div class="resch-wkside">
         <div class="resch-wktitle"><b>待排的片</b><span class="muted">${unsched.length} 支</span></div>
         <div id="resch_col_${scope}_unsched" class="resch-col resch-unsched keepscroll" ondragover="event.preventDefault()" ondrop="reschDrop(event,'')">
@@ -12832,10 +12868,12 @@ function reschBoardSectionsHTML(scope){
         </div>
         <div class="resch-week">${cols}</div>
       </div>
-    </div>
-  </div>
-
-  <div class="resch-applybar">
+    </div>`;
+}
+// 黏在畫面底部的「捨棄／套用」
+function reschApplyBarHTML(scope){
+  const diff=reschDiff(scope);
+  return `<div class="resch-applybar">
     <div class="resch-applytx">${reschDiffHTML(scope)}</div>
     <div class="row" style="gap:8px;flex:none">
       <button class="btn sec sm" ${diff.length?'':'disabled'} onclick="reschDiscard('${scope}')">捨棄草稿</button>
@@ -12851,17 +12889,20 @@ function viewResch(){
   if(!canResch()) return `<p class="muted">沒有權限看這一頁</p>`;
   if(RESCH_GUIDE_ON) return viewReschGuide();
   reschOpen();
+  return reschWithMemo(reschPickPageHTML);
+}
+function reschPickPageHTML(){
   const newPickCandidates=reschNewCandidates();
   const canUndo=!!(RESCH.undoStack && RESCH.undoStack.length);
   const emptyMsg='<div class="resch-empty muted" style="padding:24px 0">新片都排完了，可以到下面看板微調，或直接按底部的「套用」。</div>';
-  return `<div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
-    <h2 style="margin:0">影片重排<span class="pill" style="margin-left:8px;font-size:11px;vertical-align:middle">草稿，套用才生效</span></h2>
+  return `<div class="resch-hd resch-pagehd">
+    <h2 class="resch-h2">影片重排<span class="pill resch-draftpill">草稿，套用才生效</span></h2>
     <button class="btn sec sm" onclick="reschShowGuide(true)">怎麼用？看圖文教學</button>
   </div>
   <div class="card">
-    <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-      <b style="font-size:14px">排新片快選（一個一個排）<span class="muted" style="font-size:12px;font-weight:400">　還有 ${newPickCandidates.length} 支沒排</span></b>
-      <div class="row" style="gap:6px;flex-wrap:wrap;align-items:center">
+    <div class="resch-hd">
+      <b class="resch-hdt">排新片快選（一個一個排）<span class="resch-hds muted">　還有 ${newPickCandidates.length} 支沒排</span></b>
+      <div class="resch-tools">
         <label class="muted" style="font-size:12px;display:flex;align-items:center;gap:6px;margin:0">新片每天上限 <select class="resch-inlsel" onchange="reschSetNewCapacity(this.value)">${[1,2,3].map(n=>`<option value="${n}" ${RESCH.newCapacity===n?'selected':''}>${n} 支</option>`).join("")}</select></label>
         <div class="row" style="gap:0">
           <button class="btn ${RESCH.newPickView==='card'?'':'sec'} sm" aria-pressed="${RESCH.newPickView==='card'}" onclick="reschSetNewPickView('card')">封面</button>
@@ -12906,11 +12947,11 @@ function viewResch(){
 function viewReschRemake(){
   if(!canResch()) return `<p class="muted">沒有權限看這一頁</p>`;
   reschOpen();
-  return `<div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
-    <h2 style="margin:0">二創重排<span class="pill" style="margin-left:8px;font-size:11px;vertical-align:middle">草稿，套用才生效</span></h2>
+  return `<div class="resch-hd resch-pagehd">
+    <h2 class="resch-h2">二創重排<span class="pill resch-draftpill">草稿，套用才生效</span></h2>
     <button class="btn sec sm" onclick="reschShowGuide(true)">怎麼用？看圖文教學</button>
   </div>
-  ${reschBoardSectionsHTML("remake")}`;
+  ${reschWithMemo(()=>reschBoardSectionsHTML("remake"))}`;
 }
 
 // 重排教學——獨立一頁、但不佔導覽分頁（老闆：「做一頁，有畫面截圖，說明教學的」）。
@@ -12944,8 +12985,8 @@ const RESCH_GUIDE_IFS=[
 function viewReschGuide(){
   if(!canResch()) return `<p class="muted">沒有權限看這一頁</p>`;
   const img=(f,alt)=>f?`<img class="resch-gimg" src="guide/${f}" alt="${esc(alt)}" loading="lazy">`:"";
-  return `<div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
-    <h2 style="margin:0">重排教學</h2>
+  return `<div class="resch-hd resch-pagehd">
+    <h2 class="resch-h2">重排教學</h2>
     <button class="btn sm" onclick="reschShowGuide(false)">開始排</button>
   </div>
   <div class="card">
