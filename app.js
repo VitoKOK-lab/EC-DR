@@ -12360,10 +12360,14 @@ function reschCountOn(ds, exceptId){
   if(exceptId && RESCH.draft[exceptId] && RESCH.draft[exceptId].scheduledDate===ds) n--;
   return n;
 }
-function addDaysStr(ds, n){ const d=new Date(ds+"T00:00:00"); d.setDate(d.getDate()+n); return d.toISOString().slice(0,10); }
+// ⚠️ 日期字串的加減一律用 UTC 算（"…T00:00:00Z" + setUTCDate + toISOString）。
+//    原本用本地時間建日期、再用 toISOString（UTC）轉回字串：在台灣（UTC+8）本地午夜是前一天 16:00 UTC，
+//    結果「+0 天」變成前一天、「+1 天」還是同一天、「+7 天」只加 6 天——快選會排到錯的星期幾、看板每週對不齊。
+//    測試機是 UTC 所以一直沒抓到；tests/smoke-v262-tz.js 會在台灣時區再跑一次。
+function addDaysStr(ds, n){ const d=new Date(ds+"T00:00:00Z"); d.setUTCDate(d.getUTCDate()+n); return d.toISOString().slice(0,10); }
 function reschDateRange(from, to){ const out=[]; let d=from, guard=0;
   while(d<=to && guard<400){ out.push(d); d=addDaysStr(d,1); guard++; } return out; }
-function reschWd(ds){ return new Date(ds+"T00:00:00").getDay(); }   // 0=日...6=六，對應 weekdayZh 的索引
+function reschWd(ds){ return new Date(ds+"T00:00:00Z").getUTCDay(); }   // 0=日...6=六，對應 weekdayZh 的索引
 // 自動排程時，被排的上片時間預設五點、六點、七點（同一天第 1/2/3 支依序套用）。
 // 使用者自己手動改過的時間不會被蓋掉——只有「新排進去、之前沒時間」才套這個預設。
 const RESCH_TIME_SLOTS=["05:00","06:00","07:00"];
@@ -12771,7 +12775,7 @@ function reschCardHTML(v){
 }
 // 點卡片的「換日期」：跳出這一週七天讓你點（可切上一週／下一週），手機不用拖拉也能換日期。
 // 那天滿了一樣會問「對換」還是「多排一支」；已經過去的日子不能點。
-function reschWeekIndexOf(ds){ const m0=reschWeekMonday(0); return Math.floor((new Date(ds+"T00:00:00")-new Date(m0+"T00:00:00"))/(7*864e5)); }
+function reschWeekIndexOf(ds){ const m0=reschWeekMonday(0); return Math.floor((new Date(ds+"T00:00:00Z")-new Date(m0+"T00:00:00Z"))/(7*864e5)); }
 function reschOpenMove(id, wk){
   if(!RESCH || !RESCH.draft[id]) return;
   const v=vid(id), cur=RESCH.draft[id].scheduledDate, nWeeks=reschWeekCount();
