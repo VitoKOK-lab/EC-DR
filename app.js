@@ -826,6 +826,7 @@ function enterViewAs(name){ if(!name){ toast("請選擇員工",true); return; } 
 function exitViewAs(){ VIEW_AS=null; CUR_TAB=null; buildNav(); applyState(LAST_RAW); }
 
 // ---------- 登入 / 導覽 ----------
+function navHot(id){ return id==="resch" || id==="resch2"; }
 function buildNav(){
   const bz=document.getElementById("brandZh"); if(bz) bz.textContent = APP_TITLE();   // 海外看英文標題
   syncDocTitle();
@@ -836,6 +837,8 @@ function buildNav(){
     // 名字太長塞不進一行的分頁（目前只有「Google Drive 影片搜尋」）就給它換行，
     // 不要整排導覽被撐開或字被切掉。
     if(id==="assets") b.classList.add("navwrap");
+    // 老闆：「影片重排和二創重排，選單亮起來上色」——這兩個分頁在導覽列用底色標出來，一眼找得到
+    if(navHot(id)) b.classList.add("navhot");
     // v183（老闆指定）：「有人傳訊給你，『傳訊息』會有小紅點提醒」。
     // 數字直接印出來 —— 只有一個點的話，看到了也不知道是一則還是十則。
     if(id==="chat"){ const n=commUnread();

@@ -585,6 +585,9 @@ RESCH.draft.A1={scheduledDate:futureDate, publishTime:"09:00"};
     global.document=keepDoc; if(keepClose) closeModal=keepClose;
     reschDiscard();
   }
+  // 導覽列：影片重排、二創重排兩個分頁要上色（其他分頁不上）
+  ok("navHot：resch、resch2 上色，其他不上", navHot("resch") && navHot("resch2") && !navHot("chat") && !navHot("cal") && !navHot("settings"));
+  ok("buildNav 會幫上色的分頁加 navhot", /if\(navHot\(id\)\) b\.classList\.add\("navhot"\)/.test(String(buildNav)));
   // 快選按鈕的字：老闆指定「1 2 3 4 5 六 日」，第 6、7 顆要寫國字、點下去還是對應週六、週日
   {
     const h=reschWdBtnsHTML("A1");
