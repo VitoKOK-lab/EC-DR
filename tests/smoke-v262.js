@@ -39,7 +39,8 @@ function reset(){
       mk("A1", { tags:["家庭類"], claimedBy:"小葵", editor:"小葵", code:"119" }),               // 台灣源片，已拍（有 editor），code 用來測「不要帶編號」
       mk("A2", { stage:"已上片" }),                                                           // 已上片 → 不在池子裡
       mk("A3", { locale:"en" }),                                                              // 海外源片 → 不在池子裡（zoneOfVideo!="tw"）
-      mk("A4", { channel:"remake", sourceVideoId:"A1", createdAt:"2020-01-01T00:00:00Z" }),    // 二創殼（版本一律算已拍）
+      mk("A4", { tags:["2025年大流量舊片"], claimedBy:"小葵", editor:"小葵" }),                 // 已拍的舊片（很多測試拿它當第二支片）
+      mk("R1", { channel:"remake", sourceVideoId:"A1", createdAt:"2020-01-01T00:00:00Z" }),    // 二創殼 → 這個工具不排二創
       mk("A5", { urgent:true, claimedBy:"小葵", editor:"小葵" }),                               // 已拍、急件
       mk("A6", {}),                                                                            // 台灣源片，但「未拍」→ 老闆：未拍的不要進來
       mk("A7", { tags:["2025年大流量舊片"], claimedBy:"小葵", editor:"小葵" }),                 // 已拍、但是「舊片」標籤 → 不算進排新片快選
@@ -75,7 +76,8 @@ reset(); realUser=()=>"Regina"; VIEW_AS=null;
   ok("池子包含台灣源片 A1", ids.includes("A1"));
   ok("池子不含已上片 A2", !ids.includes("A2"));
   ok("池子不含海外源片 A3", !ids.includes("A3"));
-  ok("池子包含二創殼 A4", ids.includes("A4"));
+  ok("池子不含二創殼 R1（老闆：只留重排新片，二創不用另外排）", !ids.includes("R1"));
+  ok("池子包含已拍的舊片 A4", ids.includes("A4"));
   ok("池子包含已拍的急件 A5", ids.includes("A5"));
   ok("池子不含未拍的 A6（老闆：未拍的不要進來）", !ids.includes("A6"));
 }
@@ -87,9 +89,9 @@ reset(); realUser=()=>"Regina"; viewResch();
 ok("reschOpen 後 RESCH 有草稿快照", !!RESCH && !!RESCH.draft.A1);
 ok("預設從今天＋3 天開始排，往後 90 天（老闆：從下禮拜三開始，隔三天）", RESCH.from===addDaysStr(T0,3) && RESCH.to===addDaysStr(T0,3+89));
 {
-  ok("開工具就自動把二創殼 A4 排進去了", !!RESCH.draft.A4.scheduledDate);
+  ok("開工具不會自動排任何片（A4 沒被排）、二創殼 R1 根本不在草稿裡", !RESCH.draft.A4.scheduledDate && !RESCH.draft.R1);
   ok("新片 A1／A5 不會被自動排，留給排新片快選", !RESCH.draft.A1.scheduledDate && !RESCH.draft.A5.scheduledDate);
-  ok("自動預排也反映在異動清單上（不用等使用者動手）", reschDiff().length===1 && reschDiff()[0].id==="A4");
+  ok("一打開沒有任何異動", reschDiff().length===0);
   const days=reschDateRange(RESCH.from, RESCH.to);
   const perDay={}; days.forEach(d=>perDay[d]=0);
   Object.values(RESCH.draft).forEach(x=>{ if(x.scheduledDate) perDay[x.scheduledDate]=(perDay[x.scheduledDate]||0)+1; });
@@ -251,7 +253,7 @@ reschAssignToWeekdays();
 reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
 {
   const ids=reschNewPool().map(v=>v.id).sort();
-  ok("排新片的池子不含二創殼 A4", !ids.includes("A4") && ids.includes("A1") && ids.includes("A5"));
+  ok("排新片的池子不含舊片 A4、二創殼 R1", !ids.includes("A4") && !ids.includes("R1") && ids.includes("A1") && ids.includes("A5"));
   ok("排新片的池子不含未拍的 A6", !ids.includes("A6"));
   ok("排新片的池子不含標籤有「舊片」的 A7（老闆：舊片是分開的）", !ids.includes("A7"));
   ok("reschIsOldRecycled 正確判斷 A7 是舊片、A1 不是", reschIsOldRecycled(vid("A7")) && !reschIsOldRecycled(vid("A1")));
@@ -411,23 +413,14 @@ RESCH.draft.A1={scheduledDate:futureDate, publishTime:"09:00"};
   // ---- myTabs()/TAB_ORDER 整合（跟 smoke-v43 互相對照）----
   realUser = ()=>"小葵";
   ok("不是 Regina/Vito/管理員的人，myTabs() 裡沒有 resch", !myTabs().some(t=>t[0]==="resch"));
-  ok("也沒有 resch2（二創重排）", !myTabs().some(t=>t[0]==="resch2"));
   realUser = ()=>"Regina";
   ok("Regina 的 myTabs() 裡有 resch", myTabs().some(t=>t[0]==="resch"));
-  ok("Regina 也看得到 resch2（二創重排）", myTabs().some(t=>t[0]==="resch2"));
+  ok("二創重排分頁已拿掉：Regina 也沒有 resch2", !myTabs().some(t=>t[0]==="resch2") && !TAB_ORDER.includes("resch2") && typeof viewReschRemake==="undefined");
+  ok("分頁名稱是「影片重新排程」", myTabs().some(t=>t[0]==="resch" && t[1]==="影片重新排程") && viewResch().includes("影片重新排程"));
   ok("TAB_ORDER 裡 resch 排在 perf 後面、settings 前面", TAB_ORDER.indexOf("resch")>TAB_ORDER.indexOf("perf") && TAB_ORDER.indexOf("resch")<TAB_ORDER.indexOf("settings"));
-  ok("resch2 緊接在 resch 後面", TAB_ORDER.indexOf("resch2")===TAB_ORDER.indexOf("resch")+1);
 
-  // ---- 老闆：「二創的不要放在一起，多一頁來做」——新片頁／二創頁各自只看自己的範圍 ----
   reset(); realUser=()=>"Regina"; viewResch(); reschDiscard();
-  {
-    const newIds=reschFilteredPool("new").map(v=>v.id).sort();
-    const rmkIds=reschFilteredPool("remake").map(v=>v.id).sort();
-    ok("新片頁（scope=new）看得到 A1/A5/A7（新片＋舊片，不含二創殼 A4）", newIds.join(",")==="A1,A5,A7");
-    ok("二創頁（scope=remake）只看得到二創殼 A4", rmkIds.join(",")==="A4");
-  }
-  ok("viewResch()（新片頁）看得到新片 A1，看不到二創殼專屬的二創標籤", viewResch().includes("resch_col_new_unsched") && !viewResch().includes("resch_col_remake_"));
-  ok("viewReschRemake()（二創頁）只有二創的看板欄，沒有新片快選", viewReschRemake().includes("resch_col_remake_unsched") && !viewReschRemake().includes("resch_col_new_") && !viewReschRemake().includes("resch-quickcard"));
+  ok("看板看得到 A1/A4/A5/A7（新片＋舊片），沒有二創殼 R1", reschFilteredPool("new").map(v=>v.id).sort().join(",")==="A1,A4,A5,A7");
   // 「已完成」（剪完還沒上片）不能被當成已上片而在套用時跳過——真實資料 245 支裡有 221 支是這個階段
   {
     reschDiscard();
@@ -467,21 +460,21 @@ RESCH.draft.A1={scheduledDate:futureDate, publishTime:"09:00"};
     ok("拖到「上一週」但會跑到今天以前：不動", RESCH.draft["A1"].scheduledDate===RESCH.from);
     reschDiscard();
   }
-  // 「全部拿掉，從頭排」：原本排好的新片全部回到快選，每個星期幾都變回有空；舊片、二創不動；可還原
+  // 「全部拿掉，從頭排」：原本排好的新片全部回到快選，每個星期幾都變回有空；舊片不動；可還原
   {
     reschDiscard();
     const d1=addDaysStr(RESCH.from,1), d2=addDaysStr(RESCH.from,2);
     RESCH.draft["A1"]={scheduledDate:d1,publishTime:"05:00"};
     RESCH.draft["A5"]={scheduledDate:d2,publishTime:"05:00"};
     RESCH.draft["A7"]={scheduledDate:d1,publishTime:"06:00"};   // 舊片
-    RESCH.draft["A4"]={scheduledDate:d2,publishTime:"06:00"};   // 二創殼
+    RESCH.draft["A4"]={scheduledDate:d2,publishTime:"06:00"};   // 舊片
     ok("有新片排了日期時，畫面上有「全部拿掉，從頭排」", viewResch().includes("reschClearAllNew()"));
     // 草稿不問確認（老闆：「這個是草稿，有什麼好提醒的？」）——confirm 一次都不能被叫到
     const keepConfirm=global.confirm; let asked=0; global.confirm=()=>{ asked++; return false; };
     reschClearAllNew();
     ok("清空草稿不跳確認視窗", asked===0);
     ok("按下去：新片 A1、A5 的日期都清掉", !RESCH.draft["A1"].scheduledDate && !RESCH.draft["A5"].scheduledDate);
-    ok("舊片 A7、二創 A4 不動", RESCH.draft["A7"].scheduledDate===d1 && RESCH.draft["A4"].scheduledDate===d2);
+    ok("舊片 A7、A4 不動", RESCH.draft["A7"].scheduledDate===d1 && RESCH.draft["A4"].scheduledDate===d2);
     ok("清空後每個星期幾都是有空（0）", [1,2,3,4,5,6,7].every(n=>reschWeekdayProgress(n)===0));
     ok("清空後畫面改成顯示「還原成清空之前」", viewResch().includes("reschRestoreCleared()") && !viewResch().includes("reschClearAllNew()"));
     reschDiscard("new");
@@ -585,8 +578,8 @@ RESCH.draft.A1={scheduledDate:futureDate, publishTime:"09:00"};
     global.document=keepDoc; if(keepClose) closeModal=keepClose;
     reschDiscard();
   }
-  // 導覽列：影片重排、二創重排兩個分頁要上色（其他分頁不上）
-  ok("navHot：resch、resch2 上色，其他不上", navHot("resch") && navHot("resch2") && !navHot("chat") && !navHot("cal") && !navHot("settings"));
+  // 導覽列：影片重新排程這個分頁要上色（其他分頁不上）
+  ok("navHot：只有 resch 上色", navHot("resch") && !navHot("resch2") && !navHot("chat") && !navHot("cal") && !navHot("settings"));
   ok("buildNav 會幫上色的分頁加 navhot", /if\(navHot\(id\)\) b\.classList\.add\("navhot"\)/.test(String(buildNav)));
   // ---- 自我檢查（台灣時區＋全部正式資料實際點一輪）找到的兩個問題 ----
   // (1) 開著工具時別人新增／改了一支片：整頁不能壞掉，也不能憑空多出異動
@@ -598,9 +591,6 @@ RESCH.draft.A1={scheduledDate:futureDate, publishTime:"09:00"};
     let crashed=""; try{ viewResch(); }catch(e){ crashed=e.message; }
     ok("新片同步進來後畫面不會壞", crashed==="");
     ok("只畫「影片重排」這一頁，新片就補進草稿了", !!RESCH.draft["N1"] && !!RESCH.draft["N2"]);
-    delete RESCH.draft["N1"]; delete RESCH.orig["N1"];
-    try{ viewReschRemake(); }catch(e){ crashed=e.message; }
-    ok("只畫「二創重排」這一頁，也會補", crashed==="" && !!RESCH.draft["N1"]);
     ok("新進來的片有草稿、看得到", !!RESCH.draft["N1"] && !!RESCH.draft["N2"] && reschNewCandidates().some(v=>v.id==="N1"));
     ok("補進來的片不算異動", reschDiff().length===n0);
     let c2=""; try{ reschClearAllNew(); }catch(e){ c2=e.message; }
@@ -680,58 +670,7 @@ RESCH.draft.A1={scheduledDate:futureDate, publishTime:"09:00"};
     ok("有改動後套用按鈕可以按", !/disabled onclick="reschApply\('new'\)"/.test(viewResch()) && viewResch().includes("reschApply('new')"));
     reschDiscard();
   }
-  ok("viewReschRemake()（二創頁）標題是「二創重排」，不含「排新片快選」", viewReschRemake().includes("二創重排") && !viewReschRemake().includes("排新片快選"));
-  {
-    // 分開套用：只改二創 A4，新片頁的異動清單應該看不到這筆（scope 隔開）
-    RESCH.draft.A4={scheduledDate:addDaysStr(T0,5), publishTime:""};
-    ok("改了二創 A4 之後，scope=remake 的異動有 1 筆", reschDiff("remake").length===1 && reschDiff("remake")[0].id==="A4");
-    ok("scope=new 的異動清單看不到二創 A4 的改動", !reschDiff("new").some(d=>d.id==="A4"));
-  }
-  reschDiscard("remake");
-  ok("reschDiscard('remake') 只捨棄二創的異動，不影響其他", reschDiff("remake").length===0);
-
-  // 二創頁也有「全部拿掉，從頭排」：只清二創、不問確認、可還原；跟新片頁的備份互不干擾
-  {
-    reschDiscard();
-    const d1=addDaysStr(RESCH.from,1), d2=addDaysStr(RESCH.from,2);
-    RESCH.draft["A4"]={scheduledDate:d2,publishTime:"06:00"};   // 二創殼
-    RESCH.draft["A1"]={scheduledDate:d1,publishTime:"05:00"};   // 新片
-    RESCH.draft["A7"]={scheduledDate:d1,publishTime:"06:00"};   // 舊片
-    ok("二創有排日期時，二創頁有「全部拿掉，從頭排」", viewReschRemake().includes("reschClearAllRemake()"));
-    ok("新片頁不會出現二創的清空鍵", !viewResch().includes("reschClearAllRemake()"));
-    const keepConfirm=global.confirm; let asked=0; global.confirm=()=>{ asked++; return false; };
-    reschClearAllRemake();
-    global.confirm=keepConfirm;
-    ok("二創清空不跳確認視窗", asked===0);
-    ok("按下去：二創 A4 的日期清掉", !RESCH.draft["A4"].scheduledDate);
-    ok("新片 A1、舊片 A7 不動", RESCH.draft["A1"].scheduledDate===d1 && RESCH.draft["A7"].scheduledDate===d1);
-    ok("二創清空不會動到新片頁的備份", !RESCH.clearBackup);
-    ok("清空後二創頁改成顯示「還原成清空之前」", viewReschRemake().includes("reschRestoreClearedRemake()") && !viewReschRemake().includes("reschClearAllRemake()"));
-    reschRestoreClearedRemake();
-    ok("還原：二創 A4 回到清空前的日期與時間", RESCH.draft["A4"].scheduledDate===d2 && RESCH.draft["A4"].publishTime==="06:00" && !RESCH.clearBackupRemake);
-    reschClearAllRemake();
-    reschDiscard("new");
-    ok("捨棄新片草稿不影響二創的還原鍵", !!RESCH.clearBackupRemake);
-    reschDiscard("remake");
-    ok("捨棄二創草稿後，二創的還原鍵跟著消失", !RESCH.clearBackupRemake && !viewReschRemake().includes("reschRestoreClearedRemake()"));
-    RESCH.draft["A4"]={scheduledDate:d2,publishTime:"06:00"};
-    reschClearAllRemake();
-    reschSetStart(addDaysStr(RESCH.from,1));
-    ok("改起排日後，二創的還原鍵也失效", !RESCH.clearBackupRemake);
-    reschDiscard();
-    // 套用之後就是新的正式排程，不能再「還原成清空之前」；套用新片則不影響二創的還原鍵
-    RESCH.draft["A4"]={scheduledDate:addDaysStr(RESCH.from,3),publishTime:"06:00"};
-    reschClearAllRemake();
-    RESCH.draft["A1"]={scheduledDate:addDaysStr(RESCH.from,5),publishTime:"05:00"};   // 新片要真的有異動，套用才會跑到底
-    ok("（前提）新片有異動可套用", reschDiff("new").length>0);
-    await reschApply("new");
-    ok("（前提）新片異動已套用", reschDiff("new").length===0);
-    ok("套用新片不影響二創的還原鍵", !!RESCH.clearBackupRemake);
-    RESCH.draft["A4"]={scheduledDate:addDaysStr(RESCH.from,4),publishTime:"06:00"};
-    await reschApply("remake");
-    ok("套用二創後，二創的還原鍵消失", !RESCH.clearBackupRemake);
-    reschDiscard();
-  }
+  ok("教學裡不再提二創重排", !JSON.stringify(RESCH_GUIDE_STEPS).includes("二創"));
 
   console.log(`${pass} passed, ${fail} failed`);
   process.exit(fail?1:0);
