@@ -12371,10 +12371,30 @@ function reschWd(ds){ return new Date(ds+"T00:00:00Z").getUTCDay(); }   // 0=日
 // 自動排程時，被排的上片時間預設五點、六點、七點（同一天第 1/2/3 支依序套用）。
 // 使用者自己手動改過的時間不會被蓋掉——只有「新排進去、之前沒時間」才套這個預設。
 const RESCH_TIME_SLOTS=["05:00","06:00","07:00"];
-function reschTimeForSlot(ds){
+// 那一天還沒被用掉的第一個時段（05→06→07）；三個都有人用了才照支數輪。exceptId＝不算它自己。
+function reschTimeForSlot(ds, exceptId){
   if(!RESCH) return "";
-  const n=reschCountOn(ds);
-  return RESCH_TIME_SLOTS[n % RESCH_TIME_SLOTS.length];
+  const used=new Set(Object.keys(RESCH.draft).filter(k=>k!==exceptId && RESCH.draft[k].scheduledDate===ds).map(k=>RESCH.draft[k].publishTime));
+  const free=RESCH_TIME_SLOTS.find(t=>!used.has(t));
+  return free || RESCH_TIME_SLOTS[reschCountOn(ds, exceptId) % RESCH_TIME_SLOTS.length];
+}
+// 把一支片排到 ds 時該用什麼上片時間：
+//   本來就有排日期（只是換天）→ 保留它原本的時間；
+//   本來沒排（從待排排進來）→ 一律給 05/06/07 的預設。
+// ⚠️ 不能寫成「它有時間就沿用」：沒排日期的片身上常留著建檔時的預設 10:00，
+//    沿用的話同一天三支新片會全部 10:00（正式資料實測），老闆要的五點／六點／七點根本沒套到。
+function reschTimeFor(id, ds){
+  const cur=RESCH.draft[id]||{};
+  return (cur.scheduledDate && cur.publishTime) ? cur.publishTime : reschTimeForSlot(ds, id);
+}
+// 開著工具的時候，別人把某支片改成「已拍完」或新增了片，它會即時同步進來變成池子的一員，
+// 但草稿快照裡沒有它——不補的話整頁會直接壞掉（讀不到它的草稿）。每次畫畫面前補上：
+// 用它現在的正式排程當基準，所以不會憑空多出異動。
+function reschSyncPool(){
+  if(!RESCH) return;
+  reschPool().forEach(v=>{ if(!RESCH.draft[v.id]){
+    RESCH.orig[v.id]={scheduledDate:v.scheduledDate||null, publishTime:v.publishTime||""};
+    RESCH.draft[v.id]={scheduledDate:v.scheduledDate||null, publishTime:v.publishTime||""}; } });
 }
 
 let RESCH=null;
@@ -12442,6 +12462,7 @@ function reschUnschedule(){
 function reschNewScheduled(){ return RESCH ? reschNewPool().filter(v=>RESCH.draft[v.id] && RESCH.draft[v.id].scheduledDate) : []; }
 function reschClearAllNew(){
   if(!RESCH) return;
+  reschSyncPool();
   const list=reschNewScheduled();
   if(!list.length){ toast("新片目前都沒有排日期",true); return; }
   // 不跳確認視窗：這只是草稿（老闆：「這個是草稿，有什麼好提醒的？要真的替換再提醒」），
@@ -12464,7 +12485,7 @@ function reschSetNewCapacity(n){ if(!RESCH) return; RESCH.newCapacity=Math.min(3
 function reschNewPool(){ return reschMemo("newPool", ()=>reschPool().filter(v=>!isRemake(v) && !reschIsOldRecycled(v))); }
 function reschNewCandidates(){
   if(!RESCH) return [];
-  return reschNewPool().filter(v=>!RESCH.draft[v.id].scheduledDate);
+  return reschNewPool().filter(v=>!(RESCH.draft[v.id]||{}).scheduledDate);
 }
 function reschNewCountOf(ds){
   if(!RESCH) return 0;
@@ -12500,7 +12521,7 @@ function reschQuickPick(id, wdNum){
   }
   if(landed==null){ toast("這個星期幾在範圍內都排滿了",true); return; }
   reschPushUndo(id);   // 按太快也能叫回來
-  RESCH.draft[id]={scheduledDate:landed, publishTime:RESCH.draft[id].publishTime||reschTimeForSlot(landed)};
+  RESCH.draft[id]={scheduledDate:landed, publishTime:reschTimeFor(id, landed)};
   closeModal();
   render();
 }
@@ -12551,7 +12572,7 @@ function reschFilteredPool(scope){
 function reschSelectAllFiltered(scope){ if(!RESCH) return; reschFilteredPool(scope).forEach(v=>RESCH.selected.add(v.id)); render(); }
 // 單支拖拉／點選改日期（看板上一格一格放）。清空日期（ds 空字串/null）不受上限限制。
 function reschSetDate(id, ds){ if(!RESCH || !RESCH.draft[id]) return;
-  const t = ds ? (RESCH.draft[id].publishTime||reschTimeForSlot(ds)) : "";
+  const t = ds ? reschTimeFor(id, ds) : "";
   RESCH.draft[id]={scheduledDate:ds||null, publishTime:t}; render(); }
 function reschDragStart(e,id){ e.dataTransfer.setData("text/plain", id); }
 // 拖拉放到看板的某一天：那天還沒滿就直接放進去；已經滿了（到上限）就跳出選擇——
@@ -12594,7 +12615,7 @@ function reschSwapWith(idA, idB){
 }
 function reschForcePlace(id, ds){
   if(!RESCH || !RESCH.draft[id]) return;
-  RESCH.draft[id]={scheduledDate:ds, publishTime:RESCH.draft[id].publishTime||reschTimeForSlot(ds)};
+  RESCH.draft[id]={scheduledDate:ds, publishTime:reschTimeFor(id, ds)};
   closeModal(); render();
 }
 // 依星期重新分配：選取的影片，依序塞進日期範圍裡符合勾選星期、還沒額滿的那幾天。
@@ -12616,7 +12637,7 @@ function reschAssignToWeekdays(){
       tries++;
     }
     if(landed==null) break;
-    RESCH.draft[id]={scheduledDate:landed, publishTime:RESCH.draft[id].publishTime||reschTimeForSlot(landed)};
+    RESCH.draft[id]={scheduledDate:landed, publishTime:reschTimeFor(id, landed)};
     placed++;
   }
   toast(placed<ids.length ? `排了 ${placed} 支，範圍＋星期已經滿了，剩下 ${ids.length-placed} 支沒排到` : `已分配 ${placed} 支到草稿裡`, placed<ids.length);
@@ -12645,7 +12666,7 @@ function reschRandomizeSelected(){
     const open=days.filter(d=>countOf(d)<RESCH.capacity);
     if(!open.length) break;
     const d=open[Math.floor(Math.random()*open.length)];
-    RESCH.draft[id]={scheduledDate:d, publishTime:reschTimeForSlot(d)};
+    RESCH.draft[id]={scheduledDate:d, publishTime:reschTimeFor(id, d)};
     placed++;
   }
   toast(placed<ids.length ? `隨機排了 ${placed} 支，範圍已經滿了，剩下 ${ids.length-placed} 支沒排到` : `已隨機排好 ${placed} 支`, placed<ids.length);
@@ -12668,7 +12689,7 @@ function reschPlaceCore(candidates){
   for(const v of order){
     const open=days.filter(d=>countOf(d)<RESCH.capacity);
     if(!open.length) break;
-    RESCH.draft[v.id]={scheduledDate:open[0], publishTime:reschTimeForSlot(open[0])};
+    RESCH.draft[v.id]={scheduledDate:open[0], publishTime:reschTimeFor(v.id, open[0])};
     placed++;
   }
   return {placed, total:order.length};
@@ -12934,7 +12955,7 @@ function viewResch(){
   if(!canResch()) return `<p class="muted">沒有權限看這一頁</p>`;
   if(RESCH_GUIDE_ON) return viewReschGuide();
   reschOpen();
-  return reschWithMemo(reschPickPageHTML);
+  return reschWithMemo(()=>{ reschSyncPool(); return reschPickPageHTML(); });
 }
 function reschPickPageHTML(){
   const newPickCandidates=reschNewCandidates();
@@ -12996,7 +13017,7 @@ function viewReschRemake(){
     <h2 class="resch-h2">二創重排<span class="pill resch-draftpill">草稿，套用才生效</span></h2>
     <button class="btn sec sm" onclick="reschShowGuide(true)">怎麼用？看圖文教學</button>
   </div>
-  ${reschWithMemo(()=>reschBoardSectionsHTML("remake"))}`;
+  ${reschWithMemo(()=>{ reschSyncPool(); return reschBoardSectionsHTML("remake"); })}`;
 }
 
 // 重排教學——獨立一頁、但不佔導覽分頁（老闆：「做一頁，有畫面截圖，說明教學的」）。

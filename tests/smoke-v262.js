@@ -588,6 +588,42 @@ RESCH.draft.A1={scheduledDate:futureDate, publishTime:"09:00"};
   // 導覽列：影片重排、二創重排兩個分頁要上色（其他分頁不上）
   ok("navHot：resch、resch2 上色，其他不上", navHot("resch") && navHot("resch2") && !navHot("chat") && !navHot("cal") && !navHot("settings"));
   ok("buildNav 會幫上色的分頁加 navhot", /if\(navHot\(id\)\) b\.classList\.add\("navhot"\)/.test(String(buildNav)));
+  // ---- 自我檢查（台灣時區＋全部正式資料實際點一輪）找到的兩個問題 ----
+  // (1) 開著工具時別人新增／改了一支片：整頁不能壞掉，也不能憑空多出異動
+  {
+    reschDiscard();
+    const n0=reschDiff().length;
+    STATE.videos.push(Object.assign({}, vid("A1"), {id:"N1", scheduledDate:null, publishTime:"10:00"}));
+    STATE.videos.push(Object.assign({}, vid("A1"), {id:"N2", scheduledDate:addDaysStr(today,6), publishTime:"09:00"}));
+    let crashed=""; try{ viewResch(); }catch(e){ crashed=e.message; }
+    ok("新片同步進來後畫面不會壞", crashed==="");
+    ok("只畫「影片重排」這一頁，新片就補進草稿了", !!RESCH.draft["N1"] && !!RESCH.draft["N2"]);
+    delete RESCH.draft["N1"]; delete RESCH.orig["N1"];
+    try{ viewReschRemake(); }catch(e){ crashed=e.message; }
+    ok("只畫「二創重排」這一頁，也會補", crashed==="" && !!RESCH.draft["N1"]);
+    ok("新進來的片有草稿、看得到", !!RESCH.draft["N1"] && !!RESCH.draft["N2"] && reschNewCandidates().some(v=>v.id==="N1"));
+    ok("補進來的片不算異動", reschDiff().length===n0);
+    let c2=""; try{ reschClearAllNew(); }catch(e){ c2=e.message; }
+    ok("全部拿掉也不會壞，而且把新進來已排的 N2 一起拿掉", c2==="" && !RESCH.draft["N2"].scheduledDate);
+    // (2) 上片時間：從待排排進來一律 05/06/07，不沿用身上殘留的 10:00
+    const d=addDaysStr(RESCH.from,8);
+    RESCH.capacity=6; RESCH.newCapacity=3;
+    ["A1","A5","N1"].forEach(id=>{ RESCH.draft[id]={scheduledDate:null, publishTime:"10:00"}; });
+    ["A1","A5","N1"].forEach(id=>reschSetDate(id, d));
+    const times=["A1","A5","N1"].map(id=>RESCH.draft[id].publishTime).sort().join(",");
+    ok("同一天排三支新片 → 05:00、06:00、07:00（不是三支都 10:00）", times==="05:00,06:00,07:00");
+    // 已經排好的片換天 → 保留它自己的時間
+    RESCH.draft["A7"]={scheduledDate:addDaysStr(RESCH.from,9), publishTime:"21:30"};
+    reschSetDate("A7", addDaysStr(RESCH.from,10));
+    ok("已排的片換日期 → 保留原本的上片時間", RESCH.draft["A7"].publishTime==="21:30");
+    // 中間那支拿掉再補一支 → 補回空出來的時段，不撞時間
+    const gone=["A1","A5","N1"].find(id=>RESCH.draft[id].publishTime==="06:00");
+    RESCH.draft[gone]={scheduledDate:null, publishTime:""};
+    RESCH.draft["N2"]={scheduledDate:null, publishTime:"10:00"}; reschSetDate("N2", d);
+    ok("拿掉 06:00 那支再排一支 → 補上 06:00，不跟別人撞", RESCH.draft["N2"].publishTime==="06:00");
+    STATE.videos=STATE.videos.filter(v=>!["N1","N2"].includes(v.id));
+    RESCH=null; viewResch(); reschDiscard();
+  }
   // 快選按鈕的字：老闆指定「1 2 3 4 5 六 日」，第 6、7 顆要寫國字、點下去還是對應週六、週日
   {
     const h=reschWdBtnsHTML("A1");
