@@ -53,10 +53,10 @@ const tabs=myTabs().map(t=>t[0]);
 //       所以她的分頁多一個 —— 一般同仁要在「設定 → 成員」勾了才有。
 // v240：「大流量影片」分頁已經整個拿掉（老闆：跟影片成效重複）。
 // v262：Regina 是老闆指定看得到「影片重排」工具的三個人之一（連同 Vito、管理員），
-// 這支測試原本用的測試帳號剛好叫 Regina，所以多了 resch／resch2 兩個分頁——這是故意的新行為。
-// 二創重排（resch2）是後來拆出來的第二頁（老闆：「二創的不要放在一起，多一頁來做」）。
-ok("manager 分頁＝chat/board/videos/cal/assets/perf/resch/resch2",
-   JSON.stringify(tabs)===JSON.stringify(["chat","board","videos","cal","assets","perf","resch","resch2"]), tabs);
+// 這支測試原本用的測試帳號剛好叫 Regina，所以多了 resch 分頁——這是故意的新行為。
+// 二創重排（resch2）後來拿掉了（老闆：「就留重排新片就好了」）。
+ok("manager 分頁＝chat/board/videos/cal/assets/perf/resch",
+   JSON.stringify(tabs)===JSON.stringify(["chat","board","videos","cal","assets","perf","resch"]), tabs);
 // v178：「溝通」排到最前面（每天最先要處理的是有沒有人找你），
 // 儀表板變成第二個。她的落地頁還是儀表板，只是前面多了一個。
 ok("溝通排第一、看板緊接著（她的落地頁）", tabs[0]==="chat" && tabs[1]==="board", tabs);

@@ -205,7 +205,7 @@ function myTabs(){ const t=(ROLE_TABS[currentRole()]||ROLE_TABS.editor).slice();
   if(currentRole()!=="intl") PERM_KEYS.forEach(k=>{ const P=PERMS[k];
     if(P.tab && hasPerm(k) && !t.some(x=>x[0]===P.tab)) t.push([P.tab, P.label]); });
   // v262（老闆指定）：影片重排小工具，只有 Regina／Vito／管理員看得到
-  if(canResch()){ t.push(["resch","影片重排"]); t.push(["resch2","二創重排"]); }
+  if(canResch()){ t.push(["resch","影片重新排程"]); }
   if(isOwner()){ t.push(["settings","設定"]); }
   if(ext) return t.filter(x=>x[0]!=="cal").sort((a,b)=>tabPos(a[0])-tabPos(b[0]));
   // v207：分頁順序由 TAB_ORDER 決定，不是由「誰先被 push 進來」決定。
@@ -213,7 +213,7 @@ function myTabs(){ const t=(ROLE_TABS[currentRole()]||ROLE_TABS.editor).slice();
   // 每天在用的人是靠位置點的，位置會跳比少一頁還難用。
   return t.slice().sort((a,b)=>tabPos(a[0])-tabPos(b[0])); }
 // 導覽列的固定順序。不在表上的排到最後（順序照舊，不會被吃掉）。
-const TAB_ORDER = ["chat","work","board","output","attend","videos","videosDF","cal","assets","perf","resch","resch2","settings"];
+const TAB_ORDER = ["chat","work","board","output","attend","videos","videosDF","cal","assets","perf","resch","settings"];
 function tabPos(k){ const i=TAB_ORDER.indexOf(k); return i<0 ? TAB_ORDER.length : i; }
 function nowIso(){ return new Date(Date.now()+288e5).toISOString().slice(0,19); } // 台灣時間 UTC+8
 function weekdayZh(ds){ return "日一二三四五六"[new Date((ds||today)+"T00:00:00").getDay()]; }
@@ -826,7 +826,7 @@ function enterViewAs(name){ if(!name){ toast("請選擇員工",true); return; } 
 function exitViewAs(){ VIEW_AS=null; CUR_TAB=null; buildNav(); applyState(LAST_RAW); }
 
 // ---------- 登入 / 導覽 ----------
-function navHot(id){ return id==="resch" || id==="resch2"; }
+function navHot(id){ return id==="resch"; }
 function buildNav(){
   const bz=document.getElementById("brandZh"); if(bz) bz.textContent = APP_TITLE();   // 海外看英文標題
   syncDocTitle();
@@ -837,7 +837,7 @@ function buildNav(){
     // 名字太長塞不進一行的分頁（目前只有「Google Drive 影片搜尋」）就給它換行，
     // 不要整排導覽被撐開或字被切掉。
     if(id==="assets") b.classList.add("navwrap");
-    // 老闆：「影片重排和二創重排，選單亮起來上色」——這兩個分頁在導覽列用底色標出來，一眼找得到
+    // 老闆要選單亮起來上色——「影片重新排程」這個分頁在導覽列用底色標出來，一眼找得到
     if(navHot(id)) b.classList.add("navhot");
     // v183（老闆指定）：「有人傳訊給你，『傳訊息』會有小紅點提醒」。
     // 數字直接印出來 —— 只有一個點的話，看到了也不知道是一則還是十則。
@@ -1477,7 +1477,7 @@ function render(){
   if(needVideos()){ try{ if(window.DB&&window.DB.watchVideos) window.DB.watchVideos(); }catch(e){} }
   // v196：素材索引 4.8 MB，只有真的打開「找影片」的人才下載，一次連線只下載一次。
   try{ needAssets(); }catch(e){}
-  const fn = { chat:viewChat, board:viewBoard, dashboard:viewDashboard, flow:viewFlow, team:viewTeam, output:viewOutput, attend:viewAttend, cal:viewCal, work:viewWork, videos:viewVideos, videosDF:viewVideosDF, assets:viewAssets, settings:viewSettings, log:viewLog, trash:viewTrash, perf:viewPerf, resch:viewResch, resch2:viewReschRemake, }[CUR_TAB] || (()=>"");
+  const fn = { chat:viewChat, board:viewBoard, dashboard:viewDashboard, flow:viewFlow, team:viewTeam, output:viewOutput, attend:viewAttend, cal:viewCal, work:viewWork, videos:viewVideos, videosDF:viewVideosDF, assets:viewAssets, settings:viewSettings, log:viewLog, trash:viewTrash, perf:viewPerf, resch:viewResch, }[CUR_TAB] || (()=>"");
   v.classList.toggle("anim", !same);   // 只在「切換分頁」時做進場動畫；同頁資料同步重繪不動畫（避免閃動）
   // 有兩家以上、而且這台裝置還沒選過 → 先讓他選一次，選完就再也不問
   if(brandMulti() && !brandPicked()){
@@ -12329,7 +12329,7 @@ function reschStatusClasses(v){
   if(isUrgent(v)) cls+=" resch-urgent";
   return cls;
 }
-// 工具管的範圍：台灣源片（中文、一創）＋二創殼、還沒真的上片
+// 工具管的範圍：台灣源片（中文、一創）、還沒真的上片。二創殼不排（老闆：「就留重排新片就好了」）
 // （已經上片的就不用再「重排」了，那是已經發生過的事），而且一定要「已經拍完」——
 // 老闆：「未拍的不要進來」，毛片都還沒有，排日期沒有意義，也容易跟真正能上片的片搞混。
 // ⚠️ 排程日期已經過去的片＝已經播出，一律不進來。
@@ -12361,7 +12361,7 @@ function reschMemo(key, fn){ if(!RESCH_MEMO) return fn(); return (key in RESCH_M
 function reschWithMemo(fn){ const outer=RESCH_MEMO; RESCH_MEMO=outer||{}; try{ return fn(); } finally{ RESCH_MEMO=outer; } }
 function reschPool(){
   return reschMemo("pool", ()=>(STATE.videos||[]).filter(v=> v && !v.deleted && !reschIsLocked(v) && vidShot(v)
-    && ((isSourceVid(v) && zoneOfVideo(v)==="tw") || isRemake(v))));
+    && isSourceVid(v) && zoneOfVideo(v)==="tw"));
 }
 // 快選的 1~7（週一…週日）對到 Date.getDay() 的 0~6（日…六）
 const RESCH_WD_MAP=[1,2,3,4,5,6,0];
@@ -12410,14 +12410,8 @@ function reschSyncPool(){
 }
 
 let RESCH=null;
-// 打開工具：拉一份草稿快照，並自動把「還沒排日期」的二創先排一輪預設建議
-// （老闆要的「先排一個預設的，然後再讓自己調整」——有幾百支片不可能叫人
-// 自己一支一支勾）。真的要重頭看「跟正式排程完全一樣」的畫面，按「捨棄草稿異動」。
-//
-// ⚠️ 只自動排「二創殼」，不動「新片」——新片有自己專門的「排新片快選」
-// （點星期幾、自己的每日上限 1~3），如果開工具就被這支自動排掉，
-// 快選那邊永遠是空的，等於那個功能做了沒人用得到。二創沒有專門的快選
-// 流程，才讓它一樣吃「開工具自動預排」這一輪。
+// 打開工具：拉一份草稿快照。一打開不會自動排任何片——新片留給「排新片快選」
+// （點星期幾、自己的每日上限 1~3）自己排。
 //
 // 重複打開（例如切分頁又切回來）不會弄丟正在改的草稿，只有明確按「重新載入」才會真的放棄重來。
 function reschOpen(){
@@ -12433,7 +12427,6 @@ function reschOpen(){
     newCapacity:1,   // 「排新片」快選區自己的每日上限，預設 1，跟整體的 capacity 分開算
     newPickView:"card",   // 排新片快選的顯示方式：card＝有封面（預設），list＝條列式（看不到封面）
     draft:JSON.parse(JSON.stringify(orig)), orig };
-  reschPlaceCore(pool.filter(v=>isRemake(v) && !RESCH.draft[v.id].scheduledDate));
 }
 function reschReload(){ RESCH=null; reschOpen(); render(); }
 function reschSetRange(from,to){ if(!RESCH) return; if(from) RESCH.from=from; if(to) RESCH.to=to; render(); }
@@ -12443,7 +12436,7 @@ function reschSetStart(d){
   if(!RESCH || !d) return;
   const min=addDaysStr(today,1);
   if(d<min){ toast("最早只能從明天開始排",true); d=min; }
-  RESCH.from=d; RESCH.to=addDaysStr(d,89); RESCH.week=0; RESCH.undoStack=[]; RESCH.clearBackup=null; RESCH.clearBackupRemake=null;
+  RESCH.from=d; RESCH.to=addDaysStr(d,89); RESCH.week=0; RESCH.undoStack=[]; RESCH.clearBackup=null;
   const inPool=new Set(reschPool().map(v=>v.id));
   Object.keys(RESCH.draft).forEach(id=>{
     if(!inPool.has(id)){ if(RESCH.orig[id]) RESCH.draft[id]=JSON.parse(JSON.stringify(RESCH.orig[id])); return; }
@@ -12486,7 +12479,7 @@ function reschUnschedule(){
 // 那邊的篩選器（勾舊片的標籤）＋「看板＋批次操作」處理。
 // 「全部拿掉，從頭排」（老闆：「我怎麼一開始就滿六週？我不是要拉掉，全部重排嗎？」）
 // 一打開時「滿幾週」是因為正式排程裡本來就排了新片。這顆按鈕把草稿裡所有新片的日期清掉、
-// 全部回到快選，從空的開始排。只動草稿、不問確認；舊片、二創不動；按錯可以「還原」。
+// 全部回到快選，從空的開始排。只動草稿、不問確認；舊片不動；按錯可以「還原」。
 function reschNewScheduled(){ return RESCH ? reschNewPool().filter(v=>RESCH.draft[v.id] && RESCH.draft[v.id].scheduledDate) : []; }
 function reschClearAllNew(){
   if(!RESCH) return;
@@ -12507,31 +12500,6 @@ function reschRestoreCleared(){
   RESCH.clearBackup=null; RESCH.undoStack=[];
   toast("已還原成清空之前的樣子");
   render();
-}
-// 二創那一頁也要有一樣的「全部拿掉，從頭排」（老闆：「二創重排，怎麼沒有跟新片重排一樣的？」）。
-// 只清二創、只動草稿、不問確認；新片、舊片不動；備份跟新片的分開放，兩頁互不影響。
-function reschRemakeScheduled(){ return RESCH ? reschPool().filter(v=>isRemake(v) && RESCH.draft[v.id] && RESCH.draft[v.id].scheduledDate) : []; }
-function reschClearAllRemake(){
-  if(!RESCH) return;
-  reschSyncPool();
-  const list=reschRemakeScheduled();
-  if(!list.length){ toast("二創目前都沒有排日期",true); return; }
-  RESCH.clearBackupRemake={};
-  list.forEach(v=>{ RESCH.clearBackupRemake[v.id]=Object.assign({}, RESCH.draft[v.id]); RESCH.draft[v.id]={scheduledDate:null, publishTime:""}; });
-  toast(`已拿掉 ${list.length} 支二創的日期，可以從頭排了`);
-  render();
-}
-function reschRestoreClearedRemake(){
-  if(!RESCH || !RESCH.clearBackupRemake) return;
-  Object.keys(RESCH.clearBackupRemake).forEach(id=>{ if(RESCH.draft[id]) RESCH.draft[id]=RESCH.clearBackupRemake[id]; });
-  RESCH.clearBackupRemake=null;
-  toast("已還原成清空之前的樣子");
-  render();
-}
-function reschRemakeClearBarHTML(){
-  if(RESCH.clearBackupRemake) return `<div class="resch-clearbar"><span>已經把原本排好的二創全部拿掉，現在是從頭排。</span><button class="btn sec sm" onclick="reschRestoreClearedRemake()">還原成清空之前</button></div>`;
-  const n=reschRemakeScheduled().length;
-  return n ? `<div class="resch-clearbar"><span>目前有 <b>${n}</b> 支二創排了日期。</span><button class="btn sm" onclick="reschClearAllRemake()">全部拿掉，從頭排</button></div>` : "";
 }
 function reschIsOldRecycled(v){ return videoTagsOf(v).some(t=>String(t||"").includes("舊片")); }
 function reschSetNewCapacity(n){ if(!RESCH) return; RESCH.newCapacity=Math.min(3,Math.max(1,+n||1)); render(); }
@@ -12761,7 +12729,6 @@ function reschDiff(scope){
 }
 function reschDiscard(scope){
   if(!RESCH) return;
-  if(scope!=="new") RESCH.clearBackupRemake=null;
   if(scope!=="remake"){ RESCH.clearBackup=null; RESCH.undoStack=[]; }   // 草稿都丟了，「還原清空」「復原上一步」也跟著失效
   if(!scope){ RESCH.draft=JSON.parse(JSON.stringify(RESCH.orig)); render(); return; }
   reschDiff(scope).forEach(d=>{ RESCH.draft[d.id]=JSON.parse(JSON.stringify(RESCH.orig[d.id])); });
@@ -12789,12 +12756,11 @@ async function reschApply(scope){
   if(!confirm(`確定要套用 ${applicable.length} 支影片的排程異動？這是正式資料庫，全公司會看到新的排程。${expiredN?`\n\n（另外 ${expiredN} 支已經過期或上片，會自動跳過不送）`:""}`)) return;
   let ok=0, fail=0;
   for(const d of applicable){
-    const v=vid(d.id); const label=`影片重排：${vidTitle(v)||d.id}　${d.before.scheduledDate||"未排"}→${d.after.scheduledDate||"未排"}`;
+    const v=vid(d.id); const label=`影片重新排程：${vidTitle(v)||d.id}　${d.before.scheduledDate||"未排"}→${d.after.scheduledDate||"未排"}`;
     const r=await write("PUT", `/api/videos/${d.id}`, {video:{scheduledDate:d.after.scheduledDate||null, publishTime:d.after.publishTime||""}}, null);
     try{ logA(label, "videos/"+d.id); }catch(e){}
     if(r!==false) ok++; else fail++;
   }
-  if(scope!=="new") RESCH.clearBackupRemake=null;
   if(scope!=="remake") RESCH.clearBackup=null;   // 套用之後就是新的正式排程，不能再「還原成清空之前」
   // 過期的那幾支維持原本的 orig（不當成已套用），其餘才推進新基準，
   // 下次異動清單還會繼續顯示那些過期的（提醒使用者要處理）。
@@ -13017,7 +12983,7 @@ function reschPickPageHTML(){
   const canUndo=!!(RESCH.undoStack && RESCH.undoStack.length);
   const emptyMsg='<div class="resch-empty muted" style="padding:24px 0">新片都排完了，可以到下面看板微調，或直接按底部的「套用」。</div>';
   return `<div class="resch-hd resch-pagehd">
-    <h2 class="resch-h2">影片重排<span class="pill resch-draftpill">草稿，套用才生效</span></h2>
+    <h2 class="resch-h2">影片重新排程<span class="pill resch-draftpill">草稿，套用才生效</span></h2>
     <button class="btn sec sm" onclick="reschShowGuide(true)">怎麼用？看圖文教學</button>
   </div>
   <div class="card">
@@ -13067,29 +13033,17 @@ function reschPickPageHTML(){
 
   <div style="margin-top:10px">${reschBoardSectionsHTML("new")}</div>`;
 }
-// 二創重排——獨立一頁，只看二創殼，跟新片完全分開（老闆：「二創的不要放在一起，多一頁來做」）
-function viewReschRemake(){
-  if(!canResch()) return `<p class="muted">沒有權限看這一頁</p>`;
-  reschOpen();
-  return `<div class="resch-hd resch-pagehd">
-    <h2 class="resch-h2">二創重排<span class="pill resch-draftpill">草稿，套用才生效</span></h2>
-    <button class="btn sec sm" onclick="reschShowGuide(true)">怎麼用？看圖文教學</button>
-  </div>
-  ${reschWithMemo(()=>{ reschSyncPool(); return reschRemakeClearBarHTML()+reschBoardSectionsHTML("remake"); })}`;
-}
-
 // 重排教學——獨立一頁、但不佔導覽分頁（老闆：「做一頁，有畫面截圖，說明教學的」）。
 // 兩段：先「照順序做」一步一步帶；再「如果你想要…可以怎麼選」當查表用。
 // 圖放在 guide/resch-*.jpg（實際畫面截的，剪輯師名字已遮掉，因為網站是公開的）。
 const RESCH_GUIDE_STEPS=[
-  ["打開「影片重排」","上面一區是還沒排日期的新片，一張卡片一支。下面的看板是目前的排程。這一頁怎麼改都只是草稿。預設從三天後開始排（今天週日就是週三），右上角「從哪天開始排」可以改；早就排了卻還沒剪完的片會自動回到待排。","resch-1-pick.jpg"],
+  ["打開「影片重新排程」","上面一區是還沒排日期的新片，一張卡片一支。下面的看板是目前的排程。這一頁怎麼改都只是草稿。預設從三天後開始排（今天週日就是週三），右上角「從哪天開始排」可以改；早就排了卻還沒剪完的片會自動回到待排。","resch-1-pick.jpg"],
   ["要全部重排：先按「全部拿掉，從頭排」","原本正式排程裡排好的新片會佔住日子，所以一打開會看到「滿幾週」。按這顆，所有新片回到快選、每個星期幾變成有空。這只是草稿；按錯就按「還原成清空之前」。只想補排沒排的片，就跳過這一步。","resch-0-clear.jpg"],
   ["一支一支點星期幾","卡片下面的 1 2 3 4 5 六 日 就是週一到週日。點下去，這支會排進最近有空的那一天，卡片消失、跑到下面看板。那天滿了會自動排到下一週同一天。",null],
   ["看上面那排小格子，挑比較空的日子","每格寫的是這個星期幾已經排滿幾週。排了一支之後「復原上一步」會亮起來，按錯就按它，最多可以退 5 步。","resch-2-undo.jpg"],
   ["片名太長、想看文案：點封面","會跳出大圖、完整片名和文案，裡面一樣可以直接點星期幾。","resch-3-detail.jpg"],
   ["到看板微調","左邊是待排的片，右邊是一週七天，按「下一週」看後面。勾幾支影片，上面那一列會亮起來並顯示已選幾支，再按要做的動作。電腦也可以直接把卡片拖到別的日期。","resch-4-board.jpg"],
   ["確定了就按底部的「套用到正式排程」","底部那一條會寫改了幾支。按套用才會真的寫進排程；日期已經過去、或已經上片的會自動跳過。不要了就按「捨棄草稿」。","resch-6-apply.jpg"],
-  ["二創另外排","二創殼在「二創重排」分頁，操作跟看板一樣，上面也有「全部拿掉，從頭排」，套用是各按各的。",null],
 ];
 const RESCH_GUIDE_IFS=[
   ["按錯星期幾","按「復原上一步」（最多 5 步）。"],
