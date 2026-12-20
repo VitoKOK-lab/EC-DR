@@ -284,6 +284,11 @@
   nav button:hover{color:var(--txt)}
   nav button.active{color:var(--accent)}
   nav button.active::after{left:15%;width:70%}
+  /* 重排的兩個分頁：上底色，選到的那個變實心 */
+  nav button.navhot{align-self:center;margin:0 3px;padding:7px 14px;border-radius:999px;color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 45%,transparent) inset}
+  nav button.navhot:hover{color:var(--accent);background:color-mix(in srgb,var(--accent) 26%,transparent)}
+  nav button.navhot.active{color:#fff;background:var(--accent);box-shadow:none}
+  nav button.navhot::after{display:none}
 
   main{padding:20px;max-width:1240px;margin:0 auto}
   h2{font-family:var(--serif);font-size:22px;margin:0 0 18px;font-weight:600;letter-spacing:.04em;color:var(--txt)}
@@ -367,8 +372,8 @@
     .resch-week .resch-thumb{width:36px;height:54px}
     .resch-week .resch-nocover{align-items:flex-end;padding-bottom:5px}
     .resch-week .resch-cardtt{-webkit-line-clamp:3}
-    .resch-week .resch-card{flex-direction:column}
-    .resch-week .resch-datebtn{align-self:stretch;margin:0 6px 6px;min-height:28px}
+    .resch-wk .resch-card{flex-direction:column}
+    .resch-wk .resch-datebtn{align-self:stretch;margin:0 6px 6px;min-height:28px}
   }
   @media (max-width:1250px){ .resch-wk{grid-template-columns:200px minmax(0,1fr)} }
   /* 手機：待排在上面（限高可捲），一週七天改成由上往下一天一列 */
@@ -1256,7 +1261,7 @@
   <button class="relogin" onclick="reLogin()">重新登入</button>
 </div>
 
-<script src="app.js?v=2c4d91453c6c"></script>
-<script type="module" src="fb.js?v=2c4d91453c6c"></script>
+<script src="app.js?v=a63e4e8d264c"></script>
+<script type="module" src="fb.js?v=a63e4e8d264c"></script>
 </body>
 </html>
