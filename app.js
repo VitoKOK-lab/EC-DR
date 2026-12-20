@@ -12763,7 +12763,45 @@ function reschCardHTML(v){
         <span class="resch-cardtt">${esc(reschTitle(v))}</span>
         <span class="resch-cardsub muted">${esc(v.editor||v.claimedBy||v.assignedTo||"—")}${isRemake(v)?' · '+esc(rmkOrdLabel(v)):''} · ${esc(t)}</span>
       </span>
-    </label></div>`;
+    </label>
+    <button type="button" class="resch-datebtn" onclick="reschOpenMove('${esc(jsEsc(id))}')">${(RESCH.draft[id]||{}).scheduledDate?'換日期':'排日期'}</button></div>`;
+}
+// 點卡片的「換日期」：跳出這一週七天讓你點（可切上一週／下一週），手機不用拖拉也能換日期。
+// 那天滿了一樣會問「對換」還是「多排一支」；已經過去的日子不能點。
+function reschWeekIndexOf(ds){ const m0=reschWeekMonday(0); return Math.floor((new Date(ds+"T00:00:00")-new Date(m0+"T00:00:00"))/(7*864e5)); }
+function reschOpenMove(id, wk){
+  if(!RESCH || !RESCH.draft[id]) return;
+  const v=vid(id), cur=RESCH.draft[id].scheduledDate, nWeeks=reschWeekCount();
+  if(wk==null) wk = cur ? reschWeekIndexOf(cur) : (RESCH.week||0);   // 預設打開它現在那一週；還沒排就開看板正在看的那一週
+  wk=Math.max(0, Math.min(nWeeks-1, +wk||0));
+  const mon=reschWeekMonday(wk), md=(d)=>(+d.slice(5,7))+"/"+(+d.slice(8,10)), qid=esc(jsEsc(id));
+  const days=[0,1,2,3,4,5,6].map(i=>{
+    const d=addDaysStr(mon,i), out=d<RESCH.from||d>RESCH.to, n=reschCountOn(d,id), full=n>=RESCH.capacity, here=d===cur;
+    return `<button type="button" class="resch-mvday${here?' here':''}${full&&!out?' full':''}${i>=5?' we':''}" ${out?'disabled':''} onclick="reschMoveTo('${qid}','${d}')">
+      <b>週${"一二三四五六日"[i]}</b><span>${md(d)}</span><i>${out?'已過':here?'現在在這天':`${n}/${RESCH.capacity}${full?' 滿':''}`}</i></button>`;
+  }).join("");
+  document.getElementById("modalRoot").innerHTML=`<div class="modal" onclick="modalBackdrop(event)"><div class="box" onclick="event.stopPropagation()">
+    <h3>${esc(reschTitle(v))}</h3>
+    <p class="muted" style="font-size:13px">${cur?`現在排在 ${md(cur)}（${"日一二三四五六"[reschWd(cur)]}）`:'還沒排日期'}，點要換到的那一天：</p>
+    <div class="resch-mvnav">
+      <button class="btn sec sm" ${wk<=0?'disabled':''} onclick="reschOpenMove('${qid}',${wk-1})">‹ 上一週</button>
+      <b>${wk===0?'這一週':`第 ${wk+1} 週`}　${md(mon)}～${md(addDaysStr(mon,6))}</b>
+      <button class="btn sec sm" ${wk>=nWeeks-1?'disabled':''} onclick="reschOpenMove('${qid}',${wk+1})">下一週 ›</button>
+    </div>
+    <div class="resch-mvdays">${days}</div>
+    <div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap">
+      ${cur?`<button class="btn sec sm" onclick="reschMoveTo('${qid}','')">拿掉排程（退回待排）</button>`:''}
+      <button class="btn sec sm" onclick="closeModal()">取消</button>
+    </div>
+  </div></div>`;
+}
+function reschMoveTo(id, ds){
+  if(!RESCH || !RESCH.draft[id]) return;
+  closeModal();
+  if(!ds){ reschSetDate(id, ""); return; }
+  if(ds<RESCH.from || ds>RESCH.to){ toast("這一天不能排",true); return; }
+  if(RESCH.draft[id].scheduledDate===ds) return;   // 點到原本那天＝不動
+  reschPlaceOrAsk(id, ds);   // 沒滿直接放；滿了會再跳視窗問對換還是多排
 }
 // 看板＋篩選＋批次操作＋套用列這一整套，新片頁（scope="new"）跟二創頁（scope="remake"）
 // 共用同一份邏輯，只差篩選範圍跟按鈕上 onclick 帶的 scope 參數。
@@ -12971,7 +13009,7 @@ const RESCH_GUIDE_IFS=[
   ["按錯星期幾","按「復原上一步」（最多 5 步）。"],
   ["一天想排 2～3 支新片","快選右上角「新片每天上限」改成 2 或 3。"],
   ["不想看封面，想排快一點","快選右上角切到「條列」。"],
-  ["把某一支換到別天","電腦：把卡片拖到那一天；要挪到上一週／下一週的同一天，把卡片拖到「上一週」「下一週」按鈕上。手機：勾那一支 → 點要的星期 → 「分配到這些星期」。"],
+  ["把某一支換到別天","按卡片上的「換日期」，跳出一週七天，點要換到的那一天（可以切上一週／下一週）。手機、電腦都能用。電腦也可以直接把卡片拖到那一天。","resch-7-move.jpg"],
   ["看後面幾週排了什麼","看板一次顯示一週（週一到週日）。按「上一週／下一週」，或用旁邊的選單直接跳到第幾週。"],
   ["兩支互換日期","勾這兩支 → 「兩支交換」。不同週也可以：勾第一支，按「下一週」再勾第二支，勾選會留著。"],
   ["拖過去那天已經滿了","會跳出視窗：選「跟這支對換」，或「這天多排一支」。","resch-5-conflict.jpg"],
