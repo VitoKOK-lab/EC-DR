@@ -12443,7 +12443,7 @@ function reschSetStart(d){
   if(!RESCH || !d) return;
   const min=addDaysStr(today,1);
   if(d<min){ toast("最早只能從明天開始排",true); d=min; }
-  RESCH.from=d; RESCH.to=addDaysStr(d,89); RESCH.week=0; RESCH.undoStack=[]; RESCH.clearBackup=null;
+  RESCH.from=d; RESCH.to=addDaysStr(d,89); RESCH.week=0; RESCH.undoStack=[]; RESCH.clearBackup=null; RESCH.clearBackupRemake=null;
   const inPool=new Set(reschPool().map(v=>v.id));
   Object.keys(RESCH.draft).forEach(id=>{
     if(!inPool.has(id)){ if(RESCH.orig[id]) RESCH.draft[id]=JSON.parse(JSON.stringify(RESCH.orig[id])); return; }
@@ -12507,6 +12507,31 @@ function reschRestoreCleared(){
   RESCH.clearBackup=null; RESCH.undoStack=[];
   toast("已還原成清空之前的樣子");
   render();
+}
+// 二創那一頁也要有一樣的「全部拿掉，從頭排」（老闆：「二創重排，怎麼沒有跟新片重排一樣的？」）。
+// 只清二創、只動草稿、不問確認；新片、舊片不動；備份跟新片的分開放，兩頁互不影響。
+function reschRemakeScheduled(){ return RESCH ? reschPool().filter(v=>isRemake(v) && RESCH.draft[v.id] && RESCH.draft[v.id].scheduledDate) : []; }
+function reschClearAllRemake(){
+  if(!RESCH) return;
+  reschSyncPool();
+  const list=reschRemakeScheduled();
+  if(!list.length){ toast("二創目前都沒有排日期",true); return; }
+  RESCH.clearBackupRemake={};
+  list.forEach(v=>{ RESCH.clearBackupRemake[v.id]=Object.assign({}, RESCH.draft[v.id]); RESCH.draft[v.id]={scheduledDate:null, publishTime:""}; });
+  toast(`已拿掉 ${list.length} 支二創的日期，可以從頭排了`);
+  render();
+}
+function reschRestoreClearedRemake(){
+  if(!RESCH || !RESCH.clearBackupRemake) return;
+  Object.keys(RESCH.clearBackupRemake).forEach(id=>{ if(RESCH.draft[id]) RESCH.draft[id]=RESCH.clearBackupRemake[id]; });
+  RESCH.clearBackupRemake=null;
+  toast("已還原成清空之前的樣子");
+  render();
+}
+function reschRemakeClearBarHTML(){
+  if(RESCH.clearBackupRemake) return `<div class="resch-clearbar"><span>已經把原本排好的二創全部拿掉，現在是從頭排。</span><button class="btn sec sm" onclick="reschRestoreClearedRemake()">還原成清空之前</button></div>`;
+  const n=reschRemakeScheduled().length;
+  return n ? `<div class="resch-clearbar"><span>目前有 <b>${n}</b> 支二創排了日期。</span><button class="btn sm" onclick="reschClearAllRemake()">全部拿掉，從頭排</button></div>` : "";
 }
 function reschIsOldRecycled(v){ return videoTagsOf(v).some(t=>String(t||"").includes("舊片")); }
 function reschSetNewCapacity(n){ if(!RESCH) return; RESCH.newCapacity=Math.min(3,Math.max(1,+n||1)); render(); }
@@ -12736,6 +12761,7 @@ function reschDiff(scope){
 }
 function reschDiscard(scope){
   if(!RESCH) return;
+  if(scope!=="new") RESCH.clearBackupRemake=null;
   if(scope!=="remake"){ RESCH.clearBackup=null; RESCH.undoStack=[]; }   // 草稿都丟了，「還原清空」「復原上一步」也跟著失效
   if(!scope){ RESCH.draft=JSON.parse(JSON.stringify(RESCH.orig)); render(); return; }
   reschDiff(scope).forEach(d=>{ RESCH.draft[d.id]=JSON.parse(JSON.stringify(RESCH.orig[d.id])); });
@@ -12768,6 +12794,7 @@ async function reschApply(scope){
     try{ logA(label, "videos/"+d.id); }catch(e){}
     if(r!==false) ok++; else fail++;
   }
+  if(scope!=="new") RESCH.clearBackupRemake=null;
   if(scope!=="remake") RESCH.clearBackup=null;   // 套用之後就是新的正式排程，不能再「還原成清空之前」
   // 過期的那幾支維持原本的 orig（不當成已套用），其餘才推進新基準，
   // 下次異動清單還會繼續顯示那些過期的（提醒使用者要處理）。
@@ -13048,7 +13075,7 @@ function viewReschRemake(){
     <h2 class="resch-h2">二創重排<span class="pill resch-draftpill">草稿，套用才生效</span></h2>
     <button class="btn sec sm" onclick="reschShowGuide(true)">怎麼用？看圖文教學</button>
   </div>
-  ${reschWithMemo(()=>{ reschSyncPool(); return reschBoardSectionsHTML("remake"); })}`;
+  ${reschWithMemo(()=>{ reschSyncPool(); return reschRemakeClearBarHTML()+reschBoardSectionsHTML("remake"); })}`;
 }
 
 // 重排教學——獨立一頁、但不佔導覽分頁（老闆：「做一頁，有畫面截圖，說明教學的」）。
@@ -13062,7 +13089,7 @@ const RESCH_GUIDE_STEPS=[
   ["片名太長、想看文案：點封面","會跳出大圖、完整片名和文案，裡面一樣可以直接點星期幾。","resch-3-detail.jpg"],
   ["到看板微調","左邊是待排的片，右邊是一週七天，按「下一週」看後面。勾幾支影片，上面那一列會亮起來並顯示已選幾支，再按要做的動作。電腦也可以直接把卡片拖到別的日期。","resch-4-board.jpg"],
   ["確定了就按底部的「套用到正式排程」","底部那一條會寫改了幾支。按套用才會真的寫進排程；日期已經過去、或已經上片的會自動跳過。不要了就按「捨棄草稿」。","resch-6-apply.jpg"],
-  ["二創另外排","二創殼在「二創重排」分頁，操作跟看板一樣，套用也是各按各的。",null],
+  ["二創另外排","二創殼在「二創重排」分頁，操作跟看板一樣，上面也有「全部拿掉，從頭排」，套用是各按各的。",null],
 ];
 const RESCH_GUIDE_IFS=[
   ["按錯星期幾","按「復原上一步」（最多 5 步）。"],
