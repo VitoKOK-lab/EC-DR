@@ -433,6 +433,8 @@
   /* 復原上一步：平常是灰的；剛排了一支（有東西可以退）就亮起來 */
   .resch-undo.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 28%,transparent)}
   .resch-undo.on:hover{filter:brightness(1.08)}
+  .resch-startnote{font-size:12.5px;margin-top:10px;line-height:1.6}
+  input[type=date].resch-inlsel{width:auto}
   .resch-pickbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
   /* 七個星期幾永遠排成一列七格（不會掉一顆到下一行），上面星期、下面排到第幾週 */
   .resch-prog{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;flex:1 1 300px;max-width:520px;min-width:0}
@@ -1261,7 +1263,7 @@
   <button class="relogin" onclick="reLogin()">重新登入</button>
 </div>
 
-<script src="app.js?v=af612cd9766d"></script>
-<script type="module" src="fb.js?v=af612cd9766d"></script>
+<script src="app.js?v=481a9c3ea713"></script>
+<script type="module" src="fb.js?v=481a9c3ea713"></script>
 </body>
 </html>
