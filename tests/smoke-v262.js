@@ -690,6 +690,49 @@ RESCH.draft.A1={scheduledDate:futureDate, publishTime:"09:00"};
   reschDiscard("remake");
   ok("reschDiscard('remake') 只捨棄二創的異動，不影響其他", reschDiff("remake").length===0);
 
+  // 二創頁也有「全部拿掉，從頭排」：只清二創、不問確認、可還原；跟新片頁的備份互不干擾
+  {
+    reschDiscard();
+    const d1=addDaysStr(RESCH.from,1), d2=addDaysStr(RESCH.from,2);
+    RESCH.draft["A4"]={scheduledDate:d2,publishTime:"06:00"};   // 二創殼
+    RESCH.draft["A1"]={scheduledDate:d1,publishTime:"05:00"};   // 新片
+    RESCH.draft["A7"]={scheduledDate:d1,publishTime:"06:00"};   // 舊片
+    ok("二創有排日期時，二創頁有「全部拿掉，從頭排」", viewReschRemake().includes("reschClearAllRemake()"));
+    ok("新片頁不會出現二創的清空鍵", !viewResch().includes("reschClearAllRemake()"));
+    const keepConfirm=global.confirm; let asked=0; global.confirm=()=>{ asked++; return false; };
+    reschClearAllRemake();
+    global.confirm=keepConfirm;
+    ok("二創清空不跳確認視窗", asked===0);
+    ok("按下去：二創 A4 的日期清掉", !RESCH.draft["A4"].scheduledDate);
+    ok("新片 A1、舊片 A7 不動", RESCH.draft["A1"].scheduledDate===d1 && RESCH.draft["A7"].scheduledDate===d1);
+    ok("二創清空不會動到新片頁的備份", !RESCH.clearBackup);
+    ok("清空後二創頁改成顯示「還原成清空之前」", viewReschRemake().includes("reschRestoreClearedRemake()") && !viewReschRemake().includes("reschClearAllRemake()"));
+    reschRestoreClearedRemake();
+    ok("還原：二創 A4 回到清空前的日期與時間", RESCH.draft["A4"].scheduledDate===d2 && RESCH.draft["A4"].publishTime==="06:00" && !RESCH.clearBackupRemake);
+    reschClearAllRemake();
+    reschDiscard("new");
+    ok("捨棄新片草稿不影響二創的還原鍵", !!RESCH.clearBackupRemake);
+    reschDiscard("remake");
+    ok("捨棄二創草稿後，二創的還原鍵跟著消失", !RESCH.clearBackupRemake && !viewReschRemake().includes("reschRestoreClearedRemake()"));
+    RESCH.draft["A4"]={scheduledDate:d2,publishTime:"06:00"};
+    reschClearAllRemake();
+    reschSetStart(addDaysStr(RESCH.from,1));
+    ok("改起排日後，二創的還原鍵也失效", !RESCH.clearBackupRemake);
+    reschDiscard();
+    // 套用之後就是新的正式排程，不能再「還原成清空之前」；套用新片則不影響二創的還原鍵
+    RESCH.draft["A4"]={scheduledDate:addDaysStr(RESCH.from,3),publishTime:"06:00"};
+    reschClearAllRemake();
+    RESCH.draft["A1"]={scheduledDate:addDaysStr(RESCH.from,5),publishTime:"05:00"};   // 新片要真的有異動，套用才會跑到底
+    ok("（前提）新片有異動可套用", reschDiff("new").length>0);
+    await reschApply("new");
+    ok("（前提）新片異動已套用", reschDiff("new").length===0);
+    ok("套用新片不影響二創的還原鍵", !!RESCH.clearBackupRemake);
+    RESCH.draft["A4"]={scheduledDate:addDaysStr(RESCH.from,4),publishTime:"06:00"};
+    await reschApply("remake");
+    ok("套用二創後，二創的還原鍵消失", !RESCH.clearBackupRemake);
+    reschDiscard();
+  }
+
   console.log(`${pass} passed, ${fail} failed`);
   process.exit(fail?1:0);
 })();
