@@ -59,7 +59,7 @@ const ok=(n,c,x)=>{ if(c) pass++; else { fail++; console.log("FAIL:",n,x===undef
   // 簡轉繁靠外部函式庫，測試裡放一個替身
   __s2t=(x)=>x.replace("这是最终标题","這是最終標題");
   // 編輯畫面：有這一格，而且排在原始片名上面
-  reset([v_("A",{finalTitle:F})]);
+  reset([v_("A",{finalTitle:F,stage:"剪輯中"})]);
   openVideoModal("A", true);
   ok("編輯畫面有「影片最終標題」欄位", modalHTML.includes('id="e_final"') && modalHTML.includes("影片最終標題"));
   ok("欄位帶出原本的值", new RegExp('id="e_final" value="'+F+'"').test(modalHTML));
@@ -69,22 +69,31 @@ const ok=(n,c,x)=>{ if(c) pass++; else { fail++; console.log("FAIL:",n,x===undef
   ok("明細顯示最終標題，排在原始片名上面", modalHTML.includes(F) && modalHTML.indexOf("影片最終標題")>=0 && modalHTML.indexOf("影片最終標題")<modalHTML.indexOf("原始片名"));
   // 存檔
   const fill=()=>{ fields.e_code="CA"; fields.e_raw="中文原始片名"; fields.e_vcopy="稿"; fields.e_drive=""; fields.e_src="自製";
-    fields.e_stage="待處理"; fields.e_editor=""; fields.e_date=""; fields.e_ref=""; fields.e_note=""; fields.e_url=""; };
+    fields.e_stage="剪輯中"; fields.e_editor=""; fields.e_date=""; fields.e_ref=""; fields.e_note=""; fields.e_url=""; };
   const saved=()=>(writes.find(w=>w[1]==="videos")||[])[3];
-  reset([v_("A")]); openVideoModal("A", true); fill(); fields.e_final="  这是最终标题  ";
+  reset([v_("A",{stage:"剪輯中"})]); openVideoModal("A", true); fill(); fields.e_final="  这是最终标题  ";
   await saveVideo("A");
   ok("存得進去（去頭尾空白、轉繁體）", !!saved() && saved().finalTitle==="這是最終標題", saved()&&saved().finalTitle);
-  reset([v_("A",{finalTitle:F})]); openVideoModal("A", true); fill(); fields.e_final="";
+  reset([v_("A",{finalTitle:F,stage:"剪輯中"})]); openVideoModal("A", true); fill(); fields.e_final="";
   await saveVideo("A");
   ok("清空就真的清空", !!saved() && saved().finalTitle==="");
   // 沒有這一格的視窗不要洗掉舊值
-  reset([v_("A",{finalTitle:F})]); openVideoModal("A", true); fill();
+  reset([v_("A",{finalTitle:F,stage:"剪輯中"})]); openVideoModal("A", true); fill();
   const keep=document.getElementById; document.getElementById=(id)=>id==="e_final"?null:keep(id);
   await saveVideo("A"); document.getElementById=keep;
   ok("畫面上沒有這一格時保留舊值", !!saved() && saved().finalTitle===F, saved()&&saved().finalTitle);
   ok("新建影片有 finalTitle 欄位", newVideoRecord().finalTitle==="");
+  // 拍完、開始剪之前鎖住
+  const tag=()=>(modalHTML.match(/<input id="e_final"[^>]*>/)||[""])[0];
+  for(const [st,open] of [["待處理",false],["剪輯中",true],["已完成",true],["已上片",true]]){
+    reset([v_("A",{stage:st, shotAt:"2026-01-01", driveFolder:"https://x"})]); openVideoModal("A", true);
+    ok(st+(open?"：可以輸入":"：鎖住不能輸入"), !!tag() && /readonly/.test(tag())===!open, tag());
+  }
+  reset([v_("A",{finalTitle:F,stage:"待處理"})]); openVideoModal("A", true); fill(); fields.e_stage="待處理"; fields.e_final="硬改的";
+  await saveVideo("A");
+  ok("鎖住時存檔不會改到它", !!saved() && saved().finalTitle===F, saved()&&saved().finalTitle);
   // 搜尋：打最終標題找得到
-  reset([v_("A",{finalTitle:F}), v_("B"), v_("D",{finalTitle:F, lib:"大流"})]);
+  reset([v_("A",{finalTitle:F,stage:"剪輯中"}), v_("B"), v_("D",{finalTitle:F, lib:"大流"})]);
   VID_Q="終版大標abc";
   ok("影片庫／待認領搜得到（不分大小寫）", vidMatchQ(vid("A")) && !vidMatchQ(vid("B")));
   VID_Q="";

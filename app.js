@@ -9174,6 +9174,9 @@ function coverThumbHTML(v, cls){
            : `<span class="${cls||"vthumb"}">▶</span>`;
 }
 
+// 影片最終標題：拍完、開始剪（認領後進「剪輯中」）才打得開（老闆指定）。待處理的片一律鎖住。
+function finalTitleOpen(v){ return !!v && (v.stage==="剪輯中" || v.stage==="已完成" || isPublished(v)); }
+
 function vidViewModal(v, id, head, tags, prodList, localizedCard, metricsCard, reviewCard, usageCard){
   const row=(l,c)=>`<div style="display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)"><div class="muted" style="width:100px;flex:none;font-size:13px">${l}</div><div style="flex:1;min-width:0">${c||'<span class="muted">—</span>'}</div></div>`;
   const body=`
@@ -9257,7 +9260,9 @@ function openVideoModal(id, edit, fromWork){
       ${coverSlotHTML(v, id)}
       <div class="cv-head-f">
         <label style="margin-top:0" for="e_final">${T("影片最終標題","Final title")}</label>
-        <input id="e_final" value="${esc(v.finalTitle||"")}" placeholder="${T("成片實際用的標題","The title the finished video goes out with")}" style="width:100%">
+        <input id="e_final" value="${esc(v.finalTitle||"")}" placeholder="${finalTitleOpen(v)?T("成片實際用的標題","The title the finished video goes out with"):T("開始剪輯後才能填","Opens once editing starts")}"
+          ${finalTitleOpen(v)?'style="width:100%"':`readonly title="${T("拍攝完畢、開始剪輯後才能填","Filmed and in editing first")}" style="width:100%;background:var(--panel2);color:var(--muted)"`}>
+        ${finalTitleOpen(v)?"":`<div class="muted" style="font-size:11px;margin-top:4px">🔒 ${T("拍攝完畢、開始剪輯後才能填","Opens once the video is filmed and in editing")}</div>`}
         <label>${T("編號 ／ 原始片名","Code / Raw title")}</label>
         <div class="row" style="gap:8px">
           <input id="e_code" value="${esc(vidCode(v))}" style="flex:none;width:78px;text-align:center" placeholder="${T("編號","Code")}">
@@ -9381,8 +9386,8 @@ async function saveVideo(id){
   // 鎖住的原始片名一律回存舊值，不讀畫面上那一格。唯讀只是擋手滑，
   // 擋不住 devtools 或舊分頁 —— 而這個欄位一改，那支片的成效就整批對不回來。
   const rawName = rmkNameLock(v0) ? String(v0.rawName||"") : zhTW(val("e_raw"));
-  // 沒有這一格的視窗（二創殼等）不要動到舊值
-  const finalTitle=document.getElementById("e_final") ? zhTW(val("e_final").trim()) : String(v0.finalTitle||"");
+  // 沒有這一格的視窗（二創殼等）、或這支片還沒開始剪（鎖住）時，不要動到舊值
+  const finalTitle=(document.getElementById("e_final") && finalTitleOpen(v0)) ? zhTW(val("e_final").trim()) : String(v0.finalTitle||"");
   const video={code:val("e_code").trim(), rawName, finalTitle, name:zhTW(val("e_name").trim()||rawName.trim()), videoCopy:zhTW(val("e_vcopy").trim()), mainType,tags,subTag:tags[0]||"",
     products, productUrl,
     source:val("e_src"),
