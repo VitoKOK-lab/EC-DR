@@ -273,7 +273,7 @@ function newVideoRecord(over){
   const s=STATE.settings||{};
   const rec={ id: newVideoId(), code: nextVideoCode(),
     brand: BRAND,   // 目前在哪一家就建在哪一家（"" ＝第一家，既有資料天生就是）
-    name:"", rawName:"", videoCopy:"", tags:[], subTag:"",
+    name:"", rawName:"", finalTitle:"", videoCopy:"", tags:[], subTag:"",
     mainType:"",   // 預設不分類（流量型是多數，不特別標）
     source:((brandSetting("sources")||[])[0])||"", stage:"待處理",
     editor:"", claimedBy:"", claimedAt:"", finishedAt:"", durationMin:null, assignedTo:"",
@@ -1934,7 +1934,7 @@ function odCandidates(ds){
   const q=String(OD_Q||"").toLowerCase().trim();
   let list=odBase(ds);
   if(OD_CAT!=="all") list=list.filter(v=>odCat(v)===OD_CAT);
-  if(q) list=list.filter(v=>[v.name,v.rawName,v.code,v.editor].map(x=>String(x||"").toLowerCase()).join("  ").includes(q));
+  if(q) list=list.filter(v=>[v.name,v.rawName,v.finalTitle,v.code,v.editor].map(x=>String(x||"").toLowerCase()).join("  ").includes(q));
   // 還沒播過的排前面（那是這次要排的主角），舊片墊後；同群依編號
   return list.sort((a,b)=> (vidIsOld(a)?1:0)-(vidIsOld(b)?1:0)
     || String(vidCode(a)).localeCompare(String(vidCode(b))));
@@ -3975,7 +3975,7 @@ function rmkMkFilter(){ const el=document.getElementById("rmk_mk_list"); if(el) 
 function rmkMkLibRows(){
   const q=String(RMK_MK_Q||'').toLowerCase().trim();
   let src=lineSourcePool();
-  if(q) src=src.filter(v=>[v.name,v.rawName,v.code].map(x=>String(x||'').toLowerCase()).join("  ").includes(q));
+  if(q) src=src.filter(v=>[v.name,v.rawName,v.finalTitle,v.code].map(x=>String(x||'').toLowerCase()).join("  ").includes(q));
   src.sort((a,b)=>String(b.updatedAt||b.finishedAt||"").localeCompare(String(a.updatedAt||a.finishedAt||"")));
   if(!src.length) return `<div class="emptyState"><span class="es-mk">✦</span>${T("目前沒有可以排二創的影片（要是完整已上傳的舊片）。","No videos available yet — they must be fully published.")}</div>`;
   return src.map(v=>{
@@ -6961,7 +6961,7 @@ function vidAllOfLang(){
 function vidSearchText(v){
   if(!v) return "";
   const a=anchorOf(v);
-  return [v.name, v.rawName, v.nameEn, v.videoCopy, v.code, v.editor, v.claimedBy,
+  return [v.name, v.rawName, v.finalTitle, v.nameEn, v.videoCopy, v.code, v.editor, v.claimedBy,
           v.source, v.channel, v.locale, v.account,
           v.driveFolder,        // 儲存資料夾網址
           v.rawLink,            // 舊資料的毛片連結（v145 之後併進 driveFolder，舊的還在）
@@ -7111,7 +7111,7 @@ function dfVerOptions(v){
 function dfList(){
   const q=String(DF_Q||"").trim().toLowerCase();
   let list=dfVideos().filter(v=>!isVersion(v));
-  if(q) list=list.filter(v=>[v.name,v.rawName,v.code,v.videoCopy].some(x=>String(x||"").toLowerCase().includes(q)));
+  if(q) list=list.filter(v=>[v.name,v.rawName,v.finalTitle,v.code,v.videoCopy].some(x=>String(x||"").toLowerCase().includes(q)));
   return list.slice().sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")));
 }
 function dfSetQ(s){ DF_Q=s; const el=document.getElementById("df_rows"); if(el) el.innerHTML=dfRowsHTML(); }
@@ -7645,7 +7645,7 @@ function rmkPool(){
 // 老闆：「有時候是先有商品，再來找能用的影片。」—— 從商品名找回影片，
 // 所以 products 一定要進去，那正是這個用法的入口。
 function rmkHay(v){
-  return [v.name, v.rawName, v.videoCopy, ((v.products||[]).map(p=>p&&p.name).join(" "))]
+  return [v.name, v.rawName, v.finalTitle, v.videoCopy, ((v.products||[]).map(p=>p&&p.name).join(" "))]
     .map(x=>zhTW(String(x||""))).join(" ").toLowerCase();
 }
 // 有搜尋的時候，池子**放寬成整個影片庫**（不限成效、不限 5,000 觀看）——
@@ -9174,11 +9174,15 @@ function coverThumbHTML(v, cls){
            : `<span class="${cls||"vthumb"}">▶</span>`;
 }
 
+// 影片最終標題：拍完、開始剪（認領後進「剪輯中」）才打得開（老闆指定）。待處理的片一律鎖住。
+function finalTitleOpen(v){ return !!v && (v.stage==="剪輯中" || v.stage==="已完成" || isPublished(v)); }
+
 function vidViewModal(v, id, head, tags, prodList, localizedCard, metricsCard, reviewCard, usageCard){
   const row=(l,c)=>`<div style="display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)"><div class="muted" style="width:100px;flex:none;font-size:13px">${l}</div><div style="flex:1;min-width:0">${c||'<span class="muted">—</span>'}</div></div>`;
   const body=`
       ${hasCover(v)?`<div class="cv-view"><img src="${esc(coverUrl(v))}" alt="${T("影片封面","Cover")}" loading="lazy"></div>`:''}
       ${row(T("編號","Code"), esc(vidCode(v)))}
+      ${row(T("影片最終標題","Final title"), esc(zhTW(v.finalTitle||"")))}
       ${row(T("原始片名","Raw title"), esc(zhTW(v.rawName||"")))}
       ${row(T("影片貼文文案","Post caption"), esc(zhTW(v.name||""))+enSubLine(v))}
       ${row(T("影片文案","Script"), (v.videoCopy?esc(zhTW(v.videoCopy)).replace(/\n/g,'<br>'):'')+((currentRole()==="intl"&&!v.locale&&v.videoCopyEn)?`<div class="vt-en">${esc(v.videoCopyEn).replace(/\n/g,'<br>')}</div>`:''))}
@@ -9255,7 +9259,11 @@ function openVideoModal(id, edit, fromWork){
     <div class="cv-head">
       ${coverSlotHTML(v, id)}
       <div class="cv-head-f">
-        <label style="margin-top:0">${T("編號 ／ 原始片名","Code / Raw title")}</label>
+        <label style="margin-top:0" for="e_final">${T("影片最終標題","Final title")}</label>
+        <input id="e_final" value="${esc(v.finalTitle||"")}" placeholder="${finalTitleOpen(v)?T("成片實際用的標題","The title the finished video goes out with"):T("開始剪輯後才能填","Opens once editing starts")}"
+          ${finalTitleOpen(v)?'style="width:100%"':`readonly title="${T("拍攝完畢、開始剪輯後才能填","Filmed and in editing first")}" style="width:100%;background:var(--panel2);color:var(--muted)"`}>
+        ${finalTitleOpen(v)?"":`<div class="muted" style="font-size:11px;margin-top:4px">🔒 ${T("拍攝完畢、開始剪輯後才能填","Opens once the video is filmed and in editing")}</div>`}
+        <label>${T("編號 ／ 原始片名","Code / Raw title")}</label>
         <div class="row" style="gap:8px">
           <input id="e_code" value="${esc(vidCode(v))}" style="flex:none;width:78px;text-align:center" placeholder="${T("編號","Code")}">
           <input id="e_raw" value="${esc(v.rawName||"")}" placeholder="${T("原始片名","Raw title")}"
@@ -9378,7 +9386,9 @@ async function saveVideo(id){
   // 鎖住的原始片名一律回存舊值，不讀畫面上那一格。唯讀只是擋手滑，
   // 擋不住 devtools 或舊分頁 —— 而這個欄位一改，那支片的成效就整批對不回來。
   const rawName = rmkNameLock(v0) ? String(v0.rawName||"") : zhTW(val("e_raw"));
-  const video={code:val("e_code").trim(), rawName, name:zhTW(val("e_name").trim()||rawName.trim()), videoCopy:zhTW(val("e_vcopy").trim()), mainType,tags,subTag:tags[0]||"",
+  // 沒有這一格的視窗（二創殼等）、或這支片還沒開始剪（鎖住）時，不要動到舊值
+  const finalTitle=(document.getElementById("e_final") && finalTitleOpen(v0)) ? zhTW(val("e_final").trim()) : String(v0.finalTitle||"");
+  const video={code:val("e_code").trim(), rawName, finalTitle, name:zhTW(val("e_name").trim()||rawName.trim()), videoCopy:zhTW(val("e_vcopy").trim()), mainType,tags,subTag:tags[0]||"",
     products, productUrl,
     source:val("e_src"),
     // 階段：只有管理員／經理人那一格是真的下拉；其他人看到的是 disabled 的唯讀格
@@ -9770,7 +9780,7 @@ function intlLibRows(loc){
   loc = INTL_LOCALES.includes(loc) ? loc : "";
   const q=String(INTL_Q||'').toLowerCase().trim();
   let src=intlSourcePool();
-  if(q) src=src.filter(v=>[v.name,v.rawName,v.nameEn,v.videoCopyEn,v.code].map(x=>String(x||'').toLowerCase()).join("  ").includes(q));
+  if(q) src=src.filter(v=>[v.name,v.rawName,v.finalTitle,v.nameEn,v.videoCopyEn,v.code].map(x=>String(x||'').toLowerCase()).join("  ").includes(q));
   src.sort((a,b)=>String(b.updatedAt||b.finishedAt||"").localeCompare(String(a.updatedAt||a.finishedAt||"")));
   if(!src.length) return `<div class="emptyState"><span class="es-mk">✦</span>${T("目前沒有可做二創的影片（要是完整已上傳的舊片）。","No uploaded videos available to localize yet — new videos appear here once fully published.")}</div>`;
   const accts=intlAccounts();                                        // 全清單：option 的 value 用這裡的索引（createLocalFromAcct 依此取帳號）
@@ -10202,7 +10212,7 @@ function chLibRows(ch){
   const C=CHANNELS[ch];
   const q=String(CH_Q[ch]||'').toLowerCase().trim();
   let src=chSourcePool();
-  if(q) src=src.filter(v=>[v.name,v.rawName,v.code].map(x=>String(x||'').toLowerCase()).join("  ").includes(q));
+  if(q) src=src.filter(v=>[v.name,v.rawName,v.finalTitle,v.code].map(x=>String(x||'').toLowerCase()).join("  ").includes(q));
   src.sort((a,b)=>String(b.updatedAt||b.finishedAt||"").localeCompare(String(a.updatedAt||a.finishedAt||"")));
   if(!src.length) return `<div class="emptyState"><span class="es-mk">✦</span>${T("目前沒有可製作"+C.verName+"的影片（要是完整已上傳的舊片）。","No videos available yet — they must be fully published.")}</div>`;
   const accts=chAccounts(ch);
@@ -11887,7 +11897,7 @@ async function convertExistingToTW(){ if(dbBlocked()) return;
   // 先算出真的要改的（沒有簡體字的不必送出去），再一次批次寫
   const jobs=[];
   vids.forEach(v=>{ const patch={};
-    ["name","rawName","videoCopy","note"].forEach(k=>{ const o=v[k]||""; const c=zhTW(o); if(c!==o) patch[k]=c; });
+    ["name","rawName","finalTitle","videoCopy","note"].forEach(k=>{ const o=v[k]||""; const c=zhTW(o); if(c!==o) patch[k]=c; });
     if(Object.keys(patch).length) jobs.push({v, patch}); });
   BULK_BUSY=true; let r={done:0,failed:0};
   try{ r=await bulkRun(jobs, j=>window.DB.update("videos",j.v.id,j.patch)); }
