@@ -1370,10 +1370,82 @@ function zhTW(s){
   let r=__s2tCache.get(s); if(r===undefined){ try{ r=__s2t(s); }catch(e){ r=s; } __s2tCache.set(s,r); } return r;
 }
 (function loadOpenCC(){
-  function init(){ try{ if(window.OpenCC&&OpenCC.Converter){ __s2t=OpenCC.Converter({from:"cn",to:"tw"}); __s2tCache.clear(); if(typeof render==="function") try{ render(); }catch(e){} } }catch(e){} }
+  function init(){ try{ if(window.OpenCC&&OpenCC.Converter){ __s2t=OpenCC.Converter({from:"cn",to:"tw"}); __s2tCache.clear(); try{ __qnCache.clear(); }catch(e){} if(typeof render==="function") try{ render(); }catch(e){} } }catch(e){} }
   if(window.OpenCC) return init();
   try{ const s=document.createElement("script"); s.src="https://cdn.jsdelivr.net/npm/opencc-js@1.0.5/dist/umd/full.js"; s.async=true; s.onload=init; document.head.appendChild(s); }catch(e){}
 })();
+// ===================================================================
+// v264：搜尋的共用規則（老闆：「非常難用，還經常找不到東西」）。
+// 以前每個搜尋框都是「整串字要一字不差地連續出現」——打兩個關鍵詞、
+// 少打一個空白、用簡體字，全部找不到。實測 400 支片：照原文連續打找得到 400，
+// 其他打法幾乎是 0。現在所有片名搜尋都走 qMatch：
+//   ・空白分開的每個詞都要符合，順序不拘
+//   ・比對前兩邊都先正規化：簡轉繁、全形轉半形、不分大小寫、拿掉空白與標點、異體字對齊
+// ⚠️ 新增搜尋框請直接用 qMatch，不要再寫 .includes(q)（smoke-v264 會抓）。
+// ===================================================================
+const __VARIANT={ "鍊":"鏈", "臺":"台", "裏":"裡", "綫":"線", "羣":"群", "衞":"衛", "啓":"啟", "牀":"床" };
+const __qnCache=new Map();
+function qNorm(s){
+  s=(s==null?"":String(s)); if(!s) return "";
+  let r=__qnCache.get(s); if(r!==undefined) return r;
+  r=zhTW(s).normalize("NFKC").toLowerCase().replace(/[\s\p{P}\p{S}]+/gu,"").replace(/[鍊臺裏綫羣衞啓牀]/g,c=>__VARIANT[c]);
+  if(__qnCache.size>8000) __qnCache.clear();
+  __qnCache.set(s,r); return r;
+}
+function qTerms(q){ return String(q==null?"":q).split(/\s+/).map(qNorm).filter(Boolean); }
+function qMatch(text, q){
+  const t=qTerms(q); if(!t.length) return true;
+  const h=qNorm(text); return t.every(x=>h.includes(x));
+}
+// ── 建檔前先找相似（老闆：「重複資料一直建檔」）──
+// 正式資料：67 個資料夾各掛了兩筆以上的影片，累計刪掉的佔全部建檔 22%，
+// 而新增影片那一步完全沒有比對。這裡回傳「可能是同一支」的既有影片：
+//   strong＝片名相同（忽略空白標點、前面的流水號）或同一個存檔資料夾 → 存檔前要問一次
+//   其餘＝片名很像 → 只在畫面上提示，不擋
+function dupKey(s){ return qNorm(s).replace(/^\d{1,3}(?=\D)/,""); }
+function folderKey(u){ return String(u||"").trim().split(/[?#]/)[0].replace(/\/+$/,""); }
+function __bigrams(s){ const m=new Set(); for(let i=0;i<s.length-1;i++) m.add(s.slice(i,i+2)); return m; }
+function vidSimilar(name, link, excludeId){
+  const k=dupKey(name), f=folderKey(link), out=[];
+  const useName=k.length>=4, useFolder=f.length>=10;
+  if(!useName && !useFolder) return out;
+  const kb=useName?__bigrams(k):null;
+  const all=((typeof LAST_RAW!=="undefined" && LAST_RAW && LAST_RAW.videos) || (STATE&&STATE.videos) || []);
+  for(const v of all){
+    if(!v || v.deleted || v.id===excludeId) continue;
+    let why="", strong=false;
+    if(useFolder && folderKey(v.driveFolder)===f){ why=T("同一個存檔資料夾","Same Drive folder"); strong=true; }
+    if(useName){
+      const vk=dupKey(v.rawName||v.name);
+      if(vk && vk===k){ why=T("片名相同","Same title"); strong=true; }
+      else if(!why && vk.length>=4){
+        let like = Math.min(vk.length,k.length)>=6 && (vk.includes(k)||k.includes(vk));
+        if(!like){ const vb=__bigrams(vk); let c=0; kb.forEach(x=>{ if(vb.has(x)) c++; });
+          like = (kb.size+vb.size)>0 && (2*c/(kb.size+vb.size))>=0.75; }
+        if(like) why=T("片名很像","Similar title");
+      }
+    }
+    if(why) out.push({v, why, strong});
+  }
+  out.sort((a,b)=>(b.strong?1:0)-(a.strong?1:0));
+  return out.slice(0,5);
+}
+function svDupHTML(name, link){
+  const list=vidSimilar(zhTW(String(name||"").trim()), String(link||"").trim());
+  if(!list.length) return "";
+  return `<div class="prodhint" style="display:block;border-color:var(--gold,#c9a84c)">
+    <b>⚠ ${T("系統裡已經有 "+list.length+" 支很像的，是同一支嗎？","Found "+list.length+" similar video(s) — is it one of these?")}</b>
+    ${list.map(x=>`<div class="row" style="gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap">
+      <span class="tag">${esc(x.why)}</span>
+      <span style="flex:1;min-width:140px"><b>${esc(vidCode(x.v)||"")}</b> ${esc(zhTW(x.v.rawName||x.v.name||""))}
+        <span class="muted" style="font-size:12px">${esc(stageLabel(dispStage(x.v)))}${x.v.editor?" · "+esc(x.v.editor):""}</span></span>
+      <button class="btn sm" type="button" onclick="closeModal();openVideoModal('${esc(x.v.id)}',false)">${T("就是這支，打開它","That's it — open")}</button>
+    </div>`).join("")}
+    <div class="muted" style="font-size:12px;margin-top:6px">${T("確定是全新的，或是同一段毛片剪的另一支，就照常往下填。","If it's genuinely new, or another cut from the same footage, just carry on.")}</div>
+  </div>`;
+}
+function svDupRefresh(){ const el=document.getElementById("sv_dup"); if(el) el.innerHTML=svDupHTML(val("sv_name"), val("sv_link")); }
+
 // ── 影片索引：影片庫每一列都要問「這支的版本有哪些」，沒有索引就是每一列掃一次全表
 // （主管視角 4000 支片實測 4.8 秒，剪輯視角只要 0.13 秒 —— 差在那三次全表掃描）。
 // decorate() 每次同步都把 STATE.videos 換成新陣列，拿陣列身分當快取鍵就夠；
@@ -1934,7 +2006,7 @@ function odCandidates(ds){
   const q=String(OD_Q||"").toLowerCase().trim();
   let list=odBase(ds);
   if(OD_CAT!=="all") list=list.filter(v=>odCat(v)===OD_CAT);
-  if(q) list=list.filter(v=>[v.name,v.rawName,v.finalTitle,v.code,v.editor].map(x=>String(x||"").toLowerCase()).join("  ").includes(q));
+  if(q) list=list.filter(v=>qMatch([v.name,v.rawName,v.finalTitle,v.code,v.editor].join("  "), q));
   // 還沒播過的排前面（那是這次要排的主角），舊片墊後；同群依編號
   return list.sort((a,b)=> (vidIsOld(a)?1:0)-(vidIsOld(b)?1:0)
     || String(vidCode(a)).localeCompare(String(vidCode(b))));
@@ -3864,7 +3936,7 @@ function setPoolFilter(k){ POOL_FILTER=k; poolFilter(); }
 // 邊打邊篩，只換清單跟清除鍵，不整頁重繪——不然這個折疊會被重繪收回去。
 let WORK_Q="";
 function setWorkQ(v){ WORK_Q=String(v||"").trim(); workFilter(); }
-function workMatch(v){ if(!WORK_Q) return true; return vidSearchText(v).includes(String(WORK_Q).toLowerCase()); }
+function workMatch(v){ if(!WORK_Q) return true; return qMatch(vidSearchText(v), WORK_Q); }
 function workClearHTML(){ return WORK_Q?`<button class="btn sec sm" style="flex:none" onclick="document.getElementById('work_q').value='';setWorkQ('')">${T("清除","Clear")}</button>`:""; }
 // 待認領的搜尋（v86）：影片變多了，快選分類之外還要能直接找
 let POOL_Q="";
@@ -3916,7 +3988,7 @@ function poolFilter(){
 // 比對片名、編號、來源、標籤、平台／語言 —— 剪輯記得哪個字就能找到
 function poolMatch(v){
   if(!POOL_Q) return true;
-  return vidSearchText(v).includes(String(POOL_Q).toLowerCase());   // 跟影片庫同一份欄位清單
+  return qMatch(vidSearchText(v), POOL_Q);   // 跟影片庫同一份欄位清單
 }
 // 待認領池的快選分類。源片沒有 locale，要看「原本語言」才知道它是中文毛片還是海外原創
 function poolCat(v){
@@ -3975,7 +4047,7 @@ function rmkMkFilter(){ const el=document.getElementById("rmk_mk_list"); if(el) 
 function rmkMkLibRows(){
   const q=String(RMK_MK_Q||'').toLowerCase().trim();
   let src=lineSourcePool();
-  if(q) src=src.filter(v=>[v.name,v.rawName,v.finalTitle,v.code].map(x=>String(x||'').toLowerCase()).join("  ").includes(q));
+  if(q) src=src.filter(v=>qMatch([v.name,v.rawName,v.finalTitle,v.code].join("  "), q));
   src.sort((a,b)=>String(b.updatedAt||b.finishedAt||"").localeCompare(String(a.updatedAt||a.finishedAt||"")));
   if(!src.length) return `<div class="emptyState"><span class="es-mk">✦</span>${T("目前沒有可以排二創的影片（要是完整已上傳的舊片）。","No videos available yet — they must be fully published.")}</div>`;
   return src.map(v=>{
@@ -5219,7 +5291,7 @@ function asgPickerHTML(roles){
 let AFP_Q="";
 function afpMatch(v){
   if(!AFP_Q) return true;
-  return vidSearchText(v).includes(String(AFP_Q).toLowerCase());
+  return qMatch(vidSearchText(v), AFP_Q);
 }
 function afpShownOf(pool){ return (pool||[]).filter(afpMatch); }
 // 只換掉清單那一塊，不整頁重畫 —— 整頁重畫會把游標踢出搜尋框、
@@ -6292,7 +6364,8 @@ function newSimpleVideo(prefill, opts){
     ${opts.urgent?`<div class="prodhint" style="display:block">這個商品標了<b>急件</b>${urgentDate?`（${esc(urgentDate.slice(5))} 前）`:""}—— 這支片存檔後會直接是急件，上片日先幫你填了那一天。</div>`:""}
     <label>${T("原本語言（這支影片是什麼語言拍的）","Original language (what language was it shot in)")}</label>
     <select id="sv_lang">${ORIG_LANGS.map(([k,l],i)=>`<option value="${k}" ${VID_LANG===k?'selected':''}>${T(l,["Chinese","Thai","English","Malaysia"][i])}</option>`).join("")}</select>
-    <label>${T("原始片名","Raw title")}</label><input id="sv_name" placeholder="${T("毛片名稱","Raw footage name")}">
+    <label>${T("原始片名","Raw title")}</label><input id="sv_name" oninput="svDupRefresh()" placeholder="${T("毛片名稱","Raw footage name")}">
+    <div id="sv_dup"></div>
     ${/* v184（老闆指定）：「在新增影片時，預排日期和時間和儲存位置是必填，沒有寫，不給存檔」。
           正式資料的月排程清單上一整排「—」就是這樣來的：建檔時可以先跳過，
           結果沒有人回頭補。改成當場擋下來。
@@ -6306,7 +6379,7 @@ function newSimpleVideo(prefill, opts){
           擋的欄位，也改選填。片名跟文案是唯一還必填的兩格，其他（存檔資料夾、
           日期、時間）都可以先空著存起來，之後再回來補。 */''}
     <label>${T("存檔資料夾（可先不填，之後再補）","Drive folder (optional, can add later)")}</label>
-    <input id="sv_link" placeholder="${T("Google 雲端硬碟資料夾網址","Google Drive folder URL")}">
+    <input id="sv_link" oninput="svDupRefresh()" placeholder="${T("Google 雲端硬碟資料夾網址","Google Drive folder URL")}">
     <label>${T("影片文案（影片中 IP 的口播台詞）· 必填","Script (spoken lines in the video) · required")}</label>
     <input id="sv_vcopy" autocomplete="off" placeholder="${T("要講什麼？沒有文案，拍片的人不知道要拍什麼","What should be said? Without it nobody knows what to shoot")}">
     <div class="grid cols2">
@@ -6341,6 +6414,12 @@ function newSimpleVideo(prefill, opts){
     // 必填裡最後一個還在擋的，一起拿掉。沒填就存成空字串（跟 od_time／qs_time
     // 那幾條既有的「補排時間」路一致），之後補排日期的同時補上就行。
     const svLink=val("sv_link").trim();
+    // v264：片名相同或同一個資料夾 → 存檔前問一次（只是「很像」的不擋，畫面上已經提示）。
+    // 同一段毛片剪很多支是正常的，所以是「問」不是「擋」。
+    const dups=vidSimilar(name, svLink).filter(x=>x.strong);
+    if(dups.length && !confirm(T("系統裡已經有：\n","Already in the system:\n")
+        + dups.map(x=>"・"+(vidCode(x.v)||"")+" "+zhTW(x.v.rawName||x.v.name||"")+"（"+x.why+"）").join("\n")
+        + T("\n\n確定還要再建一支新的嗎？（同一段毛片剪的另一支可以按確定）","\n\nCreate another one anyway? (OK if it's another cut from the same footage)"))) return false;
     const svTime=String(val("sv_time")||"").trim();
     const svDate=String(val("sv_date")||"").slice(0,10);
     const svProducts=collectProducts("sv");
@@ -6974,8 +7053,8 @@ function vidSearchText(v){
     .map(x=>String(x||"")).join("  ").toLowerCase();
 }
 function vidMatchQ(v){
-  const q=String(VID_Q||'').toLowerCase().trim(); if(!q) return true;
-  return vidSearchText(v).includes(q);
+  const q=String(VID_Q||'').trim(); if(!q) return true;
+  return qMatch(vidSearchText(v), q);
 }
 function vidVisibleList(){
   let list=vidAllOfLang().filter(v=> vidGroupOf(v)===VID_VIEW).filter(vidMatchQ).filter(vidMatchSched);
@@ -7111,7 +7190,7 @@ function dfVerOptions(v){
 function dfList(){
   const q=String(DF_Q||"").trim().toLowerCase();
   let list=dfVideos().filter(v=>!isVersion(v));
-  if(q) list=list.filter(v=>[v.name,v.rawName,v.finalTitle,v.code,v.videoCopy].some(x=>String(x||"").toLowerCase().includes(q)));
+  if(q) list=list.filter(v=>qMatch([v.name,v.rawName,v.finalTitle,v.code,v.videoCopy].join("  "), q));
   return list.slice().sort((a,b)=>String(b.createdAt||"").localeCompare(String(a.createdAt||"")));
 }
 function dfSetQ(s){ DF_Q=s; const el=document.getElementById("df_rows"); if(el) el.innerHTML=dfRowsHTML(); }
@@ -7654,7 +7733,7 @@ function rmkHay(v){
 function rmkSearchPool(q){
   const k=zhTW(String(q||"")).trim().toLowerCase();
   if(!k) return [];
-  return rmkAll().filter(v=>!isVersion(v) && rmkHay(v).includes(k));
+  return rmkAll().filter(v=>!isVersion(v) && qMatch(rmkHay(v), q));
 }
 function rmkRank(pool){
   pool=pool||rmkPool();
@@ -9780,7 +9859,7 @@ function intlLibRows(loc){
   loc = INTL_LOCALES.includes(loc) ? loc : "";
   const q=String(INTL_Q||'').toLowerCase().trim();
   let src=intlSourcePool();
-  if(q) src=src.filter(v=>[v.name,v.rawName,v.finalTitle,v.nameEn,v.videoCopyEn,v.code].map(x=>String(x||'').toLowerCase()).join("  ").includes(q));
+  if(q) src=src.filter(v=>qMatch([v.name,v.rawName,v.finalTitle,v.nameEn,v.videoCopyEn,v.code].join("  "), q));
   src.sort((a,b)=>String(b.updatedAt||b.finishedAt||"").localeCompare(String(a.updatedAt||a.finishedAt||"")));
   if(!src.length) return `<div class="emptyState"><span class="es-mk">✦</span>${T("目前沒有可做二創的影片（要是完整已上傳的舊片）。","No uploaded videos available to localize yet — new videos appear here once fully published.")}</div>`;
   const accts=intlAccounts();                                        // 全清單：option 的 value 用這裡的索引（createLocalFromAcct 依此取帳號）
@@ -10212,7 +10291,7 @@ function chLibRows(ch){
   const C=CHANNELS[ch];
   const q=String(CH_Q[ch]||'').toLowerCase().trim();
   let src=chSourcePool();
-  if(q) src=src.filter(v=>[v.name,v.rawName,v.finalTitle,v.code].map(x=>String(x||'').toLowerCase()).join("  ").includes(q));
+  if(q) src=src.filter(v=>qMatch([v.name,v.rawName,v.finalTitle,v.code].join("  "), q));
   src.sort((a,b)=>String(b.updatedAt||b.finishedAt||"").localeCompare(String(a.updatedAt||a.finishedAt||"")));
   if(!src.length) return `<div class="emptyState"><span class="es-mk">✦</span>${T("目前沒有可製作"+C.verName+"的影片（要是完整已上傳的舊片）。","No videos available yet — they must be fully published.")}</div>`;
   const accts=chAccounts(ch);

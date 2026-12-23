@@ -95,7 +95,7 @@ const nBox=(h)=>(h.match(/class="afp_vid"/g)||[]).length;
   ok("**備註找得到**", hit("溱姐")===1);
   ok("**文案找得到**", hit("鑽石認證")===1);
   ok("大小寫不影響", (()=>{ AFP_Q="A"; const a=card(); AFP_Q=""; return a.length>0; })());
-  ok("**跟影片庫、待認領同一份 vidSearchText**", /vidSearchText\(v\)\.includes\(String\(AFP_Q\)/.test(APP)); }
+  ok("**跟影片庫、待認領同一份 vidSearchText**", /qMatch\(vidSearchText\(v\), AFP_Q\)/.test(APP)); }
 
 // ══════════ ④ 已經指派出去的不會冒出來 ══════════
 { reset([ v_("A",{name:"還沒指派的"}), v_("B",{name:"已經給小葵的",assignedTo:"小葵"}) ]);
