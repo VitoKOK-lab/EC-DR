@@ -25,6 +25,7 @@
 | `name` | string | 影片貼文文案 | 對外顯示片名以此為主；不填則同 `rawName` |
 | `rawName` | string | 原始片名 | 毛片名稱／素材說明 |
 | `finalTitle` | string | 影片最終標題 | 成片實際用的標題；選填，進「剪輯中」之後才能填；所有片名搜尋都搜得到 |
+| `readyMade` | string | 成品直接建檔 | 例 `"Jessica"`：設計師做好、審過的成片，建檔即「已完成＋審片通過」，帶同名標籤；沒有這個欄位＝一般流程 |
 | `videoCopy` | string | 影片文案 | 新增影片時輸入 |
 | `tags` | string[] | 標籤 | 由 `settings.videoTags` 選；寵粉/代理/流量/帶貨/家庭/理財/投資/教育/個人成長 |
 | `subTag` | string | 子標籤 | = `tags[0]`，相容舊資料用 |
