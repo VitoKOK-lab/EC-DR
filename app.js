@@ -6357,10 +6357,27 @@ function firstBannedNameChar(s){ const m=String(s||"").match(BANNED_NAME_CHARS);
 // prefill：從選品清單開新片時帶進來的商品（名稱＋官網連結），行銷不用再複製貼上。
 // ⚠️ 預設是空陣列 —— 原本所有呼叫點都不帶參數，行為一個字都不能變。
 // opts（v220）：從選品「排片」開過來時帶的 —— urgent＝商品是急件、date＝急件日期（拿來當上片日預設）。
+// v265（老闆指定，臨時做法，之後可能再改）：按「新增一支」先選是哪一種。
+// 「有一個 Jessica 的設計師，他做來的影片都已經審查完成了，不需要從毛片拍攝、剪輯、
+//   完成的流程，也不需要審核」→ 選「Jessica 成品」建的片，存下去直接是剪輯完成＋已審過，
+//   帶「Jessica」標籤，接下來只剩排日期；欄位跟一般已完成的片一樣都能改。
+// 之後要加別的來源：多一顆按鈕、opts.done 傳那個名字就好（名字同時是標籤與剪輯人員）。
+function newVideoPick(){
+  showModal(T("新增影片：這支是哪一種？","Add video: which kind?"), `
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <button class="btn" type="button" style="text-align:left;padding:14px 16px" onclick="newSimpleVideo()">
+        <b>${T("一般新增","Regular")}</b><br><span style="font-weight:400;font-size:13px">${T("要拍、要剪、要審的片（原本的流程）","Needs shooting, editing and review (the usual flow)")}</span></button>
+      <button class="btn sec" type="button" style="text-align:left;padding:14px 16px" onclick="newSimpleVideo(null,{done:'Jessica'})">
+        <b>${T("Jessica 成品","Jessica — finished piece")}</b><br><span style="font-weight:400;font-size:13px">${T("已經做好、審過的成片，建檔後直接排日期","Already finished and approved — goes straight to scheduling")}</span></button>
+    </div>`, null);
+}
 function newSimpleVideo(prefill, opts){
   opts=opts||{};
   const urgentDate=String(opts.date||"").slice(0,10);
-  showModal(T("新增影片","Add video"), `
+  const doneBy=String(opts.done||"").trim();   // v265：成品直接建檔（目前只有 "Jessica"）
+  showModal(doneBy?T("新增影片（"+doneBy+" 成品）","Add video ("+doneBy+" — finished)"):T("新增影片","Add video"), `
+    ${doneBy?`<div class="prodhint" style="display:block">${T("這支是 <b>"+esc(doneBy)+"</b> 做好的成品：存檔後直接是<b>剪輯完成、已審過</b>，會帶「"+esc(doneBy)+"」標籤，接下來只要排日期。",
+        "A finished piece by <b>"+esc(doneBy)+"</b>: saved straight as <b>done and approved</b>, tagged “"+esc(doneBy)+"” — only scheduling is left.")}</div>`:""}
     ${opts.urgent?`<div class="prodhint" style="display:block">這個商品標了<b>急件</b>${urgentDate?`（${esc(urgentDate.slice(5))} 前）`:""}—— 這支片存檔後會直接是急件，上片日先幫你填了那一天。</div>`:""}
     <label>${T("原本語言（這支影片是什麼語言拍的）","Original language (what language was it shot in)")}</label>
     <select id="sv_lang">${ORIG_LANGS.map(([k,l],i)=>`<option value="${k}" ${VID_LANG===k?'selected':''}>${T(l,["Chinese","Thai","English","Malaysia"][i])}</option>`).join("")}</select>
@@ -6380,7 +6397,7 @@ function newSimpleVideo(prefill, opts){
           日期、時間）都可以先空著存起來，之後再回來補。 */''}
     <label>${T("存檔資料夾（可先不填，之後再補）","Drive folder (optional, can add later)")}</label>
     <input id="sv_link" oninput="svDupRefresh()" placeholder="${T("Google 雲端硬碟資料夾網址","Google Drive folder URL")}">
-    <label>${T("影片文案（影片中 IP 的口播台詞）· 必填","Script (spoken lines in the video) · required")}</label>
+    <label>${doneBy?T("影片文案（可不填）","Script (optional)"):T("影片文案（影片中 IP 的口播台詞）· 必填","Script (spoken lines in the video) · required")}</label>
     <input id="sv_vcopy" autocomplete="off" placeholder="${T("要講什麼？沒有文案，拍片的人不知道要拍什麼","What should be said? Without it nobody knows what to shoot")}">
     <div class="grid cols2">
       <div><label>${T("預排上片日期（可先不填，之後再排）","Scheduled upload date (optional, can set later)")}</label>
@@ -6401,7 +6418,7 @@ function newSimpleVideo(prefill, opts){
                           `Raw title can't contain "${badChar}" — plain text only; use tags or the note field for extra context`),true); return false; }
     // 文案必填：片名只是代號，文案才說得出要拍什麼。留空的話這支到了拍片那邊等於空殼。
     const vcopy=zhTW(val("sv_vcopy").trim());
-    if(!vcopy){ toast(T("請輸入影片文案（口播台詞）——只有片名的話，拍片的人不知道要拍什麼","Enter the script — a title alone doesn’t tell anyone what to shoot"),true); return false; }
+    if(!vcopy && !doneBy){ toast(T("請輸入影片文案（口播台詞）——只有片名的話，拍片的人不知道要拍什麼","Enter the script — a title alone doesn’t tell anyone what to shoot"),true); return false; }
     // v184：存檔位置跟時間必填，缺一個就不給存——沒有存檔位置的片剪完不知道要放哪、
     // 之後也找不回來；沒有上片時間排不進當天的排程。
     // v245（老闆指定）：「新增影片，不用輸入日期也可以按下新增」——日期那一格原本
@@ -6430,6 +6447,17 @@ function newSimpleVideo(prefill, opts){
       tags:svProducts.some(p=>p&&p.name)?["寵粉"]:[]};   // 有銷售商品 → 自動帶「寵粉」標籤
     // v220：急件商品開的片就是急件 —— 跟主管在指派清單上按的那顆寫一樣的欄位
     if(opts.urgent){ video.urgent=true; video.urgentAt=nowIso(); video.urgentBy=currentUser(); }
+    // v265：成品直接建檔。旗標跟按「剪輯完成」那條路（/finish）寫的一模一樣，再加上審片通過 ——
+    // 少寫審片狀態的話它會掉進「待審核」，那正是老闆說不需要的那一步。
+    if(doneBy){
+      const now=nowIso();
+      Object.assign(video, { readyMade:doneBy, stage:"已完成", finishedAt:now, editor:doneBy, locked:true,
+        published:true, backupDone:true, socialScheduled:true,
+        reviewStatus:"通過", reviewedBy:currentUser(), reviewedAt:now,
+        tags:[...new Set([doneBy].concat(video.tags||[]))] });
+      await persistNewTags(video.tags);
+      return await write("POST","/api/videos",{video},T("已建檔，直接是剪輯完成 —— 接下來排日期","Saved as done — schedule it next"));
+    }
     return await write("POST","/api/videos",{video},T("已新增影片","Video added"));
   });
 }
@@ -7444,7 +7472,7 @@ function viewVideosLib(){
         <button class="vmode-b ${VID_MODE==="list"?"on":""}" onclick="vidSetMode('list')" title="${T("清單","List")}">☰ ${T("清單","List")}</button>
         <button class="vmode-b ${VID_MODE==="grid"?"on":""}" onclick="vidSetMode('grid')" title="${T("圖片","Covers")}">▦ ${T("圖片","Covers")}</button>
       </div>
-      <button class="btn sm" onclick="newSimpleVideo()">${PLUS()} ${T("新增一支","Add one")}</button>
+      <button class="btn sm" onclick="newVideoPick()">${PLUS()} ${T("新增一支","Add one")}</button>
       <button class="btn sec sm" onclick="batchNewFootage()">${T("批次新增","Batch add")}</button>
     </div>
     ${/* 標籤預設收起來（手機上 8 顆按鈕會佔掉三行）。已經選了的照樣寫在收合列上，
@@ -9183,7 +9211,9 @@ function vidMissing(v){
   // 排在最前面（比缺文案、缺毛片還前面）是刻意的：那兩個是「還沒開工」，
   // 這個是「已經播出去了卻沒記下來」，過了就補不回來（人會忘記發在哪一則）。
   if(pubLinkFresh(v)) out.push({k:"pub", zh:"缺上片連結", en:"needs post link", late:true});
-  if(!String(v.videoCopy||"").trim()) out.push({k:"copy", zh:"缺文案", en:"needs script"});
+  // v265：成品直接建檔的片（readyMade）沒有口播稿這一步，不亮「缺文案」——
+  // 建檔時那一格就是選填，亮了就是一顆叫人去補不必補的東西的燈。
+  if(!String(v.videoCopy||"").trim() && !v.readyMade) out.push({k:"copy", zh:"缺文案", en:"needs script"});
   if(!vidShot(v))                      out.push({k:"raw",  zh:"缺毛片",  en:"needs footage"});
   if(!sch)                             out.push({k:"date", zh:"沒排日期", en:"no date"});
   if(isPublished(v) && !ownDrive(v))   out.push({k:"drive", zh:"缺存檔連結", en:"needs file link"});
